@@ -22,7 +22,7 @@ fi
 
 PASS=0
 FAIL=0
-TOTAL_TOOLS_EXPECTED=68
+TOTAL_TOOLS_EXPECTED=76
 
 green() { printf "\033[32m%s\033[0m\n" "$1"; }
 red()   { printf "\033[31m%s\033[0m\n" "$1"; }

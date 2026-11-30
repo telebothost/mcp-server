@@ -10,7 +10,7 @@
 
 import { allTools } from "../lib/tools.js";
 
-const EXPECTED_TOOL_COUNT = 68;
+const EXPECTED_TOOL_COUNT = 76;
 
 let failed = 0;
 
@@ -60,6 +60,10 @@ const required = [
   "export_bot",
   "download_bot",
   "import_bot",
+  "search_public",
+  "get_public_bot",
+  "get_public_ad_slots",
+  "list_store_categories",
 ];
 for (const name of required) {
   assert(names.includes(name), `Required tool '${name}' present`);

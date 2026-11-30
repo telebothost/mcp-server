@@ -13,6 +13,10 @@ export interface ToolResult {
 export interface ToolDef {
   name: string;
   description: string;
+  /** Docs section. Set by catalog(). */
+  group?: string;
+  /** public tools run without a TeleBotHost API key. download_bot uses an export JWT instead. */
+  auth?: "public" | "key";
   inputSchema: {
     type: "object";
     properties: Record<string, unknown>;

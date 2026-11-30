@@ -12,7 +12,7 @@
 
 const MCP_URL = process.env.MCP_URL ?? "http://127.0.0.1:3000/api/mcp";
 const MCP_TOKEN = process.env.MCP_TOKEN ?? "";
-const TOTAL_TOOLS_EXPECTED = 68;
+const TOTAL_TOOLS_EXPECTED = 76;
 
 let pass = 0;
 let fail = 0;

@@ -30,6 +30,9 @@ jobs:
       - name: Tool coverage check
         run: npm run test:coverage
 
+      - name: Security checks
+        run: npm run test:security
+
       - name: Start MCP server
         run: |
           npm start &

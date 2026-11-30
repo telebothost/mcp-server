@@ -6,12 +6,10 @@
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { generateHealthJson, resolveRequestOrigin } from "../lib/docs.js";
+import { generateHealthJson, healthHeaders, resolveRequestOrigin } from "../lib/docs.js";
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {
   const origin = resolveRequestOrigin(req.headers);
-
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  for (const [key, value] of Object.entries(healthHeaders())) res.setHeader(key, value);
   res.status(200).send(generateHealthJson(origin));
 }

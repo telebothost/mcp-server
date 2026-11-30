@@ -5,13 +5,13 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933.svg)](https://nodejs.org/)
 
-**A [Model Context Protocol](https://modelcontextprotocol.io) server for the [TeleBotHost Developer API](https://telebothost.com) — 68 tools to manage Telegram bots from AI assistants like Claude, Cursor, and Copilot.**
+**A [Model Context Protocol](https://modelcontextprotocol.io) server for the [TeleBotHost Developer API](https://telebothost.com) — 76 tools to manage Telegram bots from AI assistants like Claude, Cursor, and Copilot.**
 
 ---
 
 ## Features
 
-- **68 Tools** — Full coverage of the TeleBotHost Developer API + 3 docs search tools
+- **76 Tools** — Full coverage of the TeleBotHost Developer API, plus live TeleBotHost and Telegram Bot API docs
 - **Multi-Platform** — Deploys on Vercel, Render, Railway, Fly.io, or any Node host
 - **Secure** — Bearer token auth, optional MCP endpoint protection, key-tier awareness (`sk_*` vs `pub_*`)
 - **Resilient** — Automatic 429 retry with exponential backoff, rate-limit header tracking
@@ -53,7 +53,7 @@
 ┌─────────────────┐      POST /api/mcp       ┌─────────────────────┐      Bearer sk_*      ┌─────────────────────┐
 │                 │      JSON-RPC 2.0        │  MCP Server         │      HTTPS            │  TeleBotHost API    │
 │  Claude Desktop │  ───────────────────▶   │  (stateless)        │  ───────────────────▶ │  api.telebothost.com│
-│  Cursor         │                          │  68 tools           │                       │                     │
+│  Cursor         │                          │  76 tools           │                       │                     │
 │  Continue       │  ◀───────────────────   │  JSON-RPC router    │  ◀─────────────────── │  64 endpoints       │
 │  Cline          │      JSON response      │  TBH API client     │      JSON             │                     │
 └─────────────────┘                          └─────────────────────┘                       └─────────────────────┘
@@ -200,7 +200,7 @@ Endpoint: `http://localhost:3000/api/mcp`
 
 ## Connecting Your AI Client
 
-Once deployed, point any MCP-compatible client at your endpoint. **Pass your TeleBotHost API key in the `X-Tbh-Api-Key` header** so each call uses your own TBH quota — the server never stores your key.
+Once deployed, point any MCP-compatible client at your endpoint. Pass your TeleBotHost key in `Authorization: Bearer sk_...`, `X-Tbh-Api-Key`, or both. The server does not store the key.
 
 ### Claude Desktop
 
@@ -213,6 +213,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
       "url": "https://your-deployed-url/api/mcp",
       "transport": "http",
       "headers": {
+        "Authorization": "Bearer sk_your_telebothost_key_here",
         "X-Tbh-Api-Key": "sk_your_telebothost_key_here"
       }
     }
@@ -230,6 +231,7 @@ Settings → MCP → Add Server:
     "telebothost": {
       "url": "https://your-deployed-url/api/mcp",
       "headers": {
+        "Authorization": "Bearer sk_your_telebothost_key_here",
         "X-Tbh-Api-Key": "sk_your_telebothost_key_here"
       }
     }
@@ -247,6 +249,7 @@ Add to your MCP settings:
     "telebothost": {
       "url": "https://your-deployed-url/api/mcp",
       "headers": {
+        "Authorization": "Bearer sk_your_telebothost_key_here",
         "X-Tbh-Api-Key": "sk_your_telebothost_key_here"
       }
     }
@@ -254,26 +257,7 @@ Add to your MCP settings:
 }
 ```
 
-### With `MCP_AUTH_TOKEN` protection (server-side access control)
-
-If the server has `MCP_AUTH_TOKEN` set (to restrict WHO can call the MCP), add **both** headers:
-
-```json
-{
-  "mcpServers": {
-    "telebothost": {
-      "url": "https://your-deployed-url/api/mcp",
-      "headers": {
-        "Authorization": "Bearer your-mcp-auth-token",
-        "X-Tbh-Api-Key": "sk_your_telebothost_key_here"
-      }
-    }
-  }
-}
-```
-
-- `Authorization: Bearer ...` → authenticates you to the **MCP server** (the `MCP_AUTH_TOKEN`)
-- `X-Tbh-Api-Key: ...` → your **TeleBotHost** API key (forwarded to TBH API)
+Your `sk_*` or `pub_*` key is enough. `MCP_AUTH_TOKEN` only applies to callers who do not send their own key.
 
 ### Test with curl
 
@@ -291,7 +275,7 @@ curl -X POST https://your-deployed-url/api/mcp \
 # Call an authenticated tool (pass your TBH key)
 curl -X POST https://your-deployed-url/api/mcp \
   -H "Content-Type: application/json" \
-  -H "X-Tbh-Api-Key: sk_your_key_here" \
+  -H "Authorization: Bearer sk_your_key_here" \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_bots","arguments":{}}}'
 ```
 
@@ -301,15 +285,14 @@ When a `tools/call` request arrives, the server resolves the TBH API key in this
 
 | Priority | Source | When to use |
 |----------|--------|-------------|
-| 1 | `X-Tbh-Api-Key` header | **Recommended** — each user passes their own key per-request |
-| 2 | `Authorization: Bearer sk_*` header | Only used if `MCP_AUTH_TOKEN` is NOT set (otherwise Authorization is for MCP auth) |
-| 3 | `TELEBOTHOST_API_KEY` env var | Server-side fallback for single-user / self-hosted setups |
+| 1 | `Authorization: Bearer sk_*` or `X-Tbh-Api-Key` | Each user passes their own key |
+| 2 | `TELEBOTHOST_API_KEY` env var | Loopback only, or callers who sent `MCP_AUTH_TOKEN`. Not used for other public requests. |
 
-**Best practice:** Don't set `TELEBOTHOST_API_KEY` on the server. Let each client pass `X-Tbh-Api-Key` so everyone uses their own TBH quota.
+Leave `TELEBOTHOST_API_KEY` unset on a public host. Every client sends their own key.
 
 ---
 
-## Available Tools (68)
+## Available Tools (74)
 
 ### Health (1)
 
@@ -317,7 +300,7 @@ When a `tools/call` request arrives, the server resolves the TBH API key in this
 |------|-------------|
 | `get_status` | API health & version probe |
 
-### Public Discovery (9) — no auth required
+### Public Discovery (15) — no auth required
 
 | Tool | Description |
 |------|-------------|
@@ -331,6 +314,11 @@ When a `tools/call` request arrives, the server resolves the TBH API key in this
 | `list_public_store_bots` | Browse community store (public) |
 | `get_public_store_bot` | Get a store listing (public) |
 | `get_public_ads` | Fetch active ads feed (public) |
+| `get_public_ad_slots` | List ad placement slots and field constraints |
+| `search_public` | Search public users and published bots |
+| `get_public_bot` | Canonical published bot lookup by numeric bot_id |
+| `get_public_bot_readme` | Published bot README by numeric bot_id |
+| `list_related_public_bots` | Other published bots from the same owner |
 
 ### Bot Lifecycle (20) — `sk_*` key required for writes
 
@@ -413,12 +401,13 @@ When a `tools/call` request arrives, the server resolves the TBH API key in this
 | `clear_bot_logs` | Clear all logs (irreversible) |
 | `get_bot_analytics` | User growth, activity & chat-type stats |
 
-### Community Store (2)
+### Community Store (3)
 
 | Tool | Description |
 |------|-------------|
 | `list_store_bots` | Browse store (authenticated) |
 | `install_store_bot` | Install a store bot |
+| `list_store_categories` | List store categories |
 
 ### Quota (1)
 
@@ -426,13 +415,15 @@ When a `tools/call` request arrives, the server resolves the TBH API key in this
 |------|-------------|
 | `get_quota` | Check daily / per-minute / monthly limits |
 
-### Docs Search (3) — no auth required
+### Docs Search (5) — no auth required
 
 | Tool | Description |
 |------|-------------|
 | `search_tbh_api_docs` | Search TeleBotHost Developer API (OpenAPI spec) by keyword |
-| `search_tbl_docs` | Search TBL scripting language documentation |
-| `search_telegram_docs` | Search Telegram Bot API docs at core.telegram.org |
+| `search_tbl_docs` | Search https://docs.telebothost.com and return the best page paths |
+| `read_tbl_doc` | Read one docs page by path, such as `/globals/user/` |
+| `search_telegram_docs` | Look up one Bot API method from the shared `data/telegram-bot-api.json` cache |
+| `read_telegram_doc` | Read one live Bot API section, such as `sendMessage` |
 
 ---
 
@@ -566,7 +557,7 @@ The TBH API is behind Cloudflare, which may challenge datacenter IPs. The client
 
 ```bash
 npm run test:coverage
-# → Asserts exactly 68 tools, unique snake_case names, required tools present
+# → Asserts exactly 76 tools, unique snake_case names, required tools present
 ```
 
 ### Compliance Test Suite
@@ -593,7 +584,7 @@ MCP_URL=http://localhost:3000/api/mcp ./scripts/test-mcp.sh
 
 1. `initialize` handshake returns correct protocol version & server info
 2. `ping` returns a result
-3. `tools/list` returns exactly 68 tools
+3. `tools/list` returns exactly 76 tools
 4. All tools have `name` + `description` + `inputSchema`
 5. All tools use clean names (no `telebothost_` prefix)
 6. `tools/call` rejects unknown tools with error `-32602`
@@ -635,17 +626,17 @@ This MCP server covers **100% of the TeleBotHost Developer API** — every endpo
 | Group | Endpoints | Tools | Coverage |
 |-------|-----------|-------|----------|
 | Health | 1 | 1 | 100% |
-| Public Discovery | 10 | 10 | 100% |
+| Public Discovery | 15 | 15 | 100% |
 | Bot Lifecycle | 20 | 20 | 100% |
 | Bot Storage | 4 | 4 | 100% |
 | Broadcasts | 6 | 6 | 100% |
 | Commands + Folders | 13 | 13 | 100% |
 | Env Vars | 5 | 5 | 100% |
 | Logs & Analytics | 3 | 3 | 100% |
-| Community Store | 2 | 2 | 100% |
+| Community Store | 3 | 3 | 100% |
 | Quota (helper) | — | 1 | N/A (reuses `GET /bot`) |
-| Docs Search | — | 3 | N/A (fetches external docs) |
-| **Total** | **64** | **68** | **Full coverage** |
+| Docs Search | — | 5 | N/A (fetches docs.telebothost.com, the Developer API spec, and the live Telegram Bot API) |
+| **Total** | **70** | **76** | **Full coverage** |
 
 ### Binary Endpoints (Expert Implementation)
 
@@ -677,9 +668,10 @@ The AI client can then write the base64 to a file and decode it to get the actua
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `TELEBOTHOST_API_KEY` | **No** (optional) | Server-side fallback TBH API key. **Recommended: leave unset** — let each client pass `X-Tbh-Api-Key` header per-request. Only set this for single-user self-hosted setups. |
-| `MCP_AUTH_TOKEN` | No | If set, clients must send `Authorization: Bearer <token>` to access the MCP itself (separate from TBH API key). Use to restrict WHO can call your MCP. |
+| `TELEBOTHOST_API_KEY` | **No** (optional) | Server-side fallback TBH API key. Anonymous internet requests do not use it. It applies to loopback clients, or to callers who already sent `MCP_AUTH_TOKEN`. |
+| `MCP_AUTH_TOKEN` | No | Optional lock for callers who do not send their own `sk_*` or `pub_*` key. |
 | `TELEBOTHOST_API_BASE` | No | Override API base URL (default: `https://api.telebothost.com/api/v1`) |
+| `TBH_DATA_DIR` | No | Folder for the shared Telegram spec cache (default: `data/`) |
 | `PORT` | No | Port for `server.ts` (default: `3000`, auto-set by Render/Railway/Fly) |
 
 ### Two Layers of Auth (Important!)
@@ -689,24 +681,25 @@ This MCP has **two independent auth layers** — don't confuse them:
 | Layer | Header | Env Var | Purpose |
 |-------|--------|---------|---------|
 | **MCP access control** | `Authorization: Bearer <MCP_AUTH_TOKEN>` | `MCP_AUTH_TOKEN` | Restrict WHO can call your MCP endpoint |
-| **TeleBotHost API auth** | `X-Tbh-Api-Key: <sk_*>` | `TELEBOTHOST_API_KEY` (fallback) | Authenticate to the upstream TBH API |
+| **TeleBotHost API auth** | `Authorization: Bearer sk_*` or `X-Tbh-Api-Key` | `TELEBOTHOST_API_KEY` (loopback fallback) | Authenticate to the upstream TBH API |
 
 **Typical setups:**
 
-1. **Public MCP, per-user TBH keys** (recommended for shared deployments):
-   - Don't set `MCP_AUTH_TOKEN`, don't set `TELEBOTHOST_API_KEY`
-   - Each client passes `X-Tbh-Api-Key: sk_their_own_key` in their MCP config
-   - Server stores no secrets
+1. **Public MCP, per-user keys** (shared deployments):
+   - Don't set `MCP_AUTH_TOKEN` or `TELEBOTHOST_API_KEY`
+   - Each client sends `Authorization: Bearer sk_their_own_key`, `X-Tbh-Api-Key`, or both
+   - The server stores no user keys
 
-2. **Protected MCP, per-user TBH keys** (recommended for team deployments):
-   - Set `MCP_AUTH_TOKEN` on server
+2. **Protected MCP, per-user keys** (team deployments):
+   - Set `MCP_AUTH_TOKEN` on the server
    - Don't set `TELEBOTHOST_API_KEY`
-   - Clients pass both `Authorization: Bearer <mcp_token>` AND `X-Tbh-Api-Key: sk_their_own_key`
+   - A client can still send `Authorization: Bearer sk_their_own_key`, `X-Tbh-Api-Key`, or both
 
-3. **Personal MCP, server-side key** (simplest for solo use):
-   - Set `TELEBOTHOST_API_KEY` on server
-   - Don't set `MCP_AUTH_TOKEN`
-   - Clients don't need any headers (server uses its env var for all calls)
+3. **Personal MCP, server-side key**:
+   - Set `TELEBOTHOST_API_KEY` and a long `MCP_AUTH_TOKEN` on the server
+   - Clients send `Authorization: Bearer <MCP_AUTH_TOKEN>`
+   - Loopback (`npm start` on your own machine) may use the server key without the token
+   - Do not set `TBH_TRUST_SERVER_KEY=1` on a public URL — that lets anonymous callers use the server key
 
 ---
 
@@ -795,7 +788,7 @@ telebothost-mcp/
 |--------|------|-------------|
 | `GET` | `/` | Documentation page (HTML) — tool list, quick start, configs |
 | `GET` | `/docs` | Alias for `/` |
-| `GET` | `/api/health` | JSON health probe — `{"status":"ok","tools":68,...}` |
+| `GET` | `/api/health` | JSON health probe — `{"status":"ok","version":"2.2.0",...}` |
 | `POST` | `/api/mcp` | MCP JSON-RPC endpoint (initialize, tools/list, tools/call) |
 
 ---
@@ -808,7 +801,8 @@ telebothost-mcp/
 - [x] **v1.3.0** — Per-request API key via `X-Tbh-Api-Key` header — multi-user support, each user uses own TBH quota
 - [x] **v2.0.0** — 68 tools: full CRUD for commands + folders, env vars, logs, analytics, docs search (TBH API, TBL lang, Telegram Bot API)
 - [x] **v2.1.0** — Docker support, GitHub Actions CI, automated coverage check in CI
-- [ ] **v2.2.0** — SSE streaming transport for stateful deployments (Render/Railway)
+- [x] **v2.2.0** — 76 tools, live TBL and Telegram docs, public per-user keys, and localhost own-key mode
+- [ ] **v2.3.0** — SSE streaming transport for stateful deployments (Render/Railway)
 - [ ] **v3.0.0** — Tool-level RBAC, audit logging, multi-region deployment guide
 
 ---

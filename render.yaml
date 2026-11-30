@@ -15,7 +15,7 @@ services:
     region: singapore
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /api/mcp
+    healthCheckPath: /api/health
     healthCheckGracePeriodSeconds: 30
     envVars:
       - key: NODE_VERSION

@@ -1,6 +1,6 @@
 {
   "name": "telebothost-mcp",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "TeleBotHost Developer API MCP Server — Model Context Protocol server for the TeleBotHost Developer API, deployable on Vercel, Render, Railway, Fly.io, or any Node host.",
   "type": "module",
   "main": "server.ts",
@@ -9,6 +9,7 @@
     "dev": "node --import tsx --watch server.ts",
     "typecheck": "tsc --noEmit",
     "test:coverage": "node --import tsx scripts/check-coverage.ts",
+    "test:security": "node --import tsx scripts/test-security.ts",
     "test:mcp": "node scripts/test-mcp.mjs",
     "test:mcp:bash": "bash scripts/test-mcp.sh",
     "vercel:dev": "vercel dev",

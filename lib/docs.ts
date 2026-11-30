@@ -2,7 +2,7 @@
  * TeleBotHost MCP — Documentation Page Generator.
  *
  * Generates a self-contained HTML docs page that:
- *   - Lists all 68 tools (auto-generated from tools.ts)
+ *   - Lists every registered tool (auto-generated from the catalog)
  *   - Provides copy-paste MCP client configs (Claude Desktop, Cursor, VS Code, curl)
  *   - Explains the two-layer auth model (X-Tbh-Api-Key + optional MCP_AUTH_TOKEN)
  *   - Shows curl examples for testing
@@ -14,46 +14,83 @@
  *   - GET /docs      (alias)
  */
 
+import { requestHost, trustProxy, SECURITY_HEADERS, type HeaderBag } from "./guard.js";
 import { allTools } from "./tools.js";
+import { SERVER_VERSION } from "./version.js";
 
 const SERVER_NAME = "telebothost-mcp";
-const SERVER_VERSION = "2.0.0";
 const PROTOCOL_VERSION = "2024-11-05";
 
 const GITHUB_URL = "https://github.com/telebothost/mcp-server";
 const TBH_DOCS_URL = "https://api.telebothost.com/api/v1/docs";
+const TBL_DOCS_URL = "https://docs.telebothost.com";
+const TG_SPEC_URL = "https://corefork.telegram.org/bots/api.json";
 const MCP_SPEC_URL = "https://modelcontextprotocol.io";
 
-type RequestHeaders = Record<string, string | string[] | undefined>;
+type RequestHeaders = HeaderBag;
 
-/** Build the public origin from proxy-aware request headers. */
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
+
+/** Build the public origin from a pinned env value or a validated Host header. */
 export function resolveRequestOrigin(headers: RequestHeaders): string {
-  const host =
-    (headers["x-forwarded-host"] as string | undefined) ??
-    (headers.host as string | undefined) ??
-    "localhost:3000";
-  const forwarded = headers["x-forwarded-proto"] as string | undefined;
+  const configured = process.env.PUBLIC_ORIGIN;
+  if (configured) return normalizeOrigin(configured);
+
+  const host = requestHost(headers);
+  if (!host) return fallbackOrigin();
+
+  const forwarded = trustProxy() ? headers["x-forwarded-proto"] : undefined;
+  const protoHeader = typeof forwarded === "string" ? forwarded.split(",")[0]?.trim() : undefined;
   const proto =
-    forwarded ??
-    (/^localhost(:\d+)?$|^127\.0\.0\.1(:\d+)?$/.test(host) ? "http" : "https");
+    protoHeader === "https" || protoHeader === "http"
+      ? protoHeader
+      : LOOPBACK_HOST.test(host)
+        ? "http"
+        : "https";
   return normalizeOrigin(`${proto}://${host}`);
 }
 
-/** Force https for non-local deployments (fixes hardcoded http:// in docs configs). */
+/** Force https for non-local deployments. Never returns the raw input. */
 export function normalizeOrigin(origin: string): string {
   try {
     const url = new URL(origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackOrigin();
+    if (url.username || url.password) return fallbackOrigin();
     if (
       url.protocol === "http:" &&
       url.hostname !== "localhost" &&
-      url.hostname !== "127.0.0.1"
+      url.hostname !== "127.0.0.1" &&
+      url.hostname !== "::1"
     ) {
       url.protocol = "https:";
     }
     return url.origin;
   } catch {
-    return origin;
+    return fallbackOrigin();
   }
+}
+
+function fallbackOrigin(): string {
+  const port = process.env.PORT && /^\d{2,5}$/.test(process.env.PORT) ? process.env.PORT : "3000";
+  return `http://127.0.0.1:${port}`;
+}
+
+export function htmlHeaders(): Record<string, string> {
+  return {
+    ...SECURITY_HEADERS,
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "private, no-store",
+  };
+}
+
+export function healthHeaders(): Record<string, string> {
+  return {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+  };
 }
 
 /** Inline stroke icons (Lucide-style). No emoji. */
@@ -91,7 +128,7 @@ function icon(name: keyof typeof ICO | string, cls = "ico"): string {
 // Tool group metadata (order matters for display)
 const GROUPS: Array<{ name: string; icon: string; description: string }> = [
   { name: "Health", icon: "activity", description: "API status and version probe" },
-  { name: "Public Discovery", icon: "globe", description: "Browse public profiles, templates, and store — no auth required" },
+  { name: "Public Discovery", icon: "globe", description: "Search, profiles, canonical bots, templates, and ads — no auth required" },
   { name: "Bot Lifecycle", icon: "bot", description: "Register, clone, transfer, import/export, and delete bots" },
   { name: "Bot Storage", icon: "database", description: "Sync/async storage stats, migration, and clearing" },
   { name: "Broadcasts", icon: "megaphone", description: "Send messages to bot subscribers in bulk" },
@@ -100,12 +137,12 @@ const GROUPS: Array<{ name: string; icon: string; description: string }> = [
   { name: "Logs & Analytics", icon: "chart", description: "Access runtime logs and user analytics" },
   { name: "Community Store", icon: "store", description: "Browse and install community-published bots" },
   { name: "Quota", icon: "gauge", description: "Check rate-limit quota usage" },
-  { name: "Docs Search", icon: "search", description: "Search TBH API, TBL language, and Telegram Bot API docs" },
+  { name: "Docs Search", icon: "search", description: "TBL docs, the Developer API spec, and one Telegram method from the local cache" },
 ];
 
 /** Generate the full HTML docs page. */
 export function generateDocsHtml(origin: string): string {
-  const base = normalizeOrigin(origin);
+  const base = escapeHtml(normalizeOrigin(origin));
   const mcpUrl = `${base}/api/mcp`;
   const healthUrl = `${base}/api/health`;
   const grouped = groupToolsBySection();
@@ -399,6 +436,24 @@ export function generateDocsHtml(origin: string): string {
   }
   .search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .search input::placeholder{color:var(--text-mute)}
+  .filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+  .filter{
+    font:500 12.5px var(--sans);color:var(--text-secondary);
+    background:var(--bg-card);border:1px solid var(--border);border-radius:999px;
+    padding:6px 10px;cursor:pointer;
+  }
+  .filter span{font-family:var(--mono);font-size:11px;color:var(--text-mute);margin-left:4px}
+  .filter.active{color:var(--accent);border-color:var(--accent-border);background:var(--accent-soft)}
+  .sources{display:grid;gap:10px;grid-template-columns:1fr;margin-bottom:22px}
+  @media(min-width:800px){.sources{grid-template-columns:1fr 1fr 1fr}}
+  .source{
+    display:block;background:var(--bg-card);border:1px solid var(--border);
+    border-radius:var(--radius-sm);padding:14px 15px;box-shadow:var(--shadow);
+    transition:border-color .15s;
+  }
+  .source:hover{border-color:var(--border-strong)}
+  .source strong{display:block;font-size:13.5px;margin-bottom:4px}
+  .source span{color:var(--text-secondary);font-size:12.5px;line-height:1.45}
 
   .tool-group{margin-bottom:20px}
   .tool-group-head{
@@ -566,7 +621,7 @@ export function generateDocsHtml(origin: string): string {
   <div class="hero-inner">
     <p class="hero-kicker">${icon("layers", "ico-sm")} Model Context Protocol</p>
     <h1>TeleBotHost MCP Server</h1>
-    <p class="hero-lead">A production MCP server for the TeleBotHost Developer API. Manage Telegram bots from Claude, Cursor, Copilot, and other AI clients.</p>
+    <p class="hero-lead">Manage Telegram bots from Claude, Cursor, and Copilot. Docs lookups return one page or one Bot API method, not the whole spec.</p>
     <div class="hero-meta">
       <span class="chip">${icon("zap", "ico-sm")} <strong>${allTools.length}</strong> tools</span>
       <span class="chip">${icon("plug", "ico-sm")} MCP ${PROTOCOL_VERSION}</span>
@@ -597,7 +652,7 @@ export function generateDocsHtml(origin: string): string {
       <div class="step">
         <div class="step-n"><span class="ico-box">${icon("fileCode")}</span> 02</div>
         <div class="step-head"><h3>Add the client config</h3></div>
-        <p>Pick your client below, paste the JSON, and replace <code>sk_YOUR_KEY_HERE</code> with your key. The endpoint URL is already filled in.</p>
+        <p>Pick your client below and replace <code>sk_YOUR_KEY_HERE</code>. Use <code>Authorization</code>, <code>X-Tbh-Api-Key</code>, or both.</p>
       </div>
       <div class="step">
         <div class="step-n"><span class="ico-box">${icon("refresh")}</span> 03</div>
@@ -621,6 +676,7 @@ export function generateDocsHtml(origin: string): string {
       "url": "${mcpUrl}",
       "transport": "http",
       "headers": {
+        "Authorization": "Bearer sk_YOUR_KEY_HERE",
         "X-Tbh-Api-Key": "sk_YOUR_KEY_HERE"
       }
     }
@@ -635,6 +691,7 @@ export function generateDocsHtml(origin: string): string {
     "telebothost": {
       "url": "${mcpUrl}",
       "headers": {
+        "Authorization": "Bearer sk_YOUR_KEY_HERE",
         "X-Tbh-Api-Key": "sk_YOUR_KEY_HERE"
       }
     }
@@ -649,6 +706,7 @@ export function generateDocsHtml(origin: string): string {
     "telebothost": {
       "url": "${mcpUrl}",
       "headers": {
+        "Authorization": "Bearer sk_YOUR_KEY_HERE",
         "X-Tbh-Api-Key": "sk_YOUR_KEY_HERE"
       }
     }
@@ -666,6 +724,7 @@ curl -X POST ${mcpUrl} \\
 <span class="comment"># Call a tool with your API key</span>
 curl -X POST ${mcpUrl} \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer sk_YOUR_KEY_HERE" \\
   -H "X-Tbh-Api-Key: sk_YOUR_KEY_HERE" \\
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_bots","arguments":{}}}'</pre>
       </div>
@@ -677,7 +736,22 @@ curl -X POST ${mcpUrl} \\
   <div class="wrap">
     <p class="section-label">Reference</p>
     <h2 class="section-title">Available tools (${allTools.length})</h2>
-    <p class="section-desc">Full coverage of the TeleBotHost Developer API — 64 endpoints mapped to ${allTools.length} tools.</p>
+    <p class="section-desc">Developer API tools plus live docs. TeleBotHost pages come from docs.telebothost.com. Telegram methods come from the shared cache in <code>data/telegram-bot-api.json</code>.</p>
+
+    <div class="sources">
+      <a class="source" href="${TBH_DOCS_URL}" target="_blank" rel="noopener">
+        <strong>Developer API</strong>
+        <span>OpenAPI reference used by <code>search_tbh_api_docs</code>.</span>
+      </a>
+      <a class="source" href="${TBL_DOCS_URL}" target="_blank" rel="noopener">
+        <strong>TBL docs</strong>
+        <span><code>search_tbl_docs</code> picks a page. <code>read_tbl_doc</code> reads that page only.</span>
+      </a>
+      <a class="source" href="${TG_SPEC_URL}" target="_blank" rel="noopener">
+        <strong>Telegram Bot API</strong>
+        <span>Downloaded once at startup. A lookup returns the matching method, not the 2 MB file.</span>
+      </a>
+    </div>
 
     <div class="tools-toolbar">
       <div class="search">
@@ -685,10 +759,14 @@ curl -X POST ${mcpUrl} \\
         <input type="search" id="toolSearch" placeholder="Search tools…" autocomplete="off" aria-label="Search tools">
       </div>
     </div>
+    <div class="filters" id="toolFilters">
+      <button class="filter active" type="button" data-filter="all">All <span>${allTools.length}</span></button>
+      ${grouped.map((g) => `<button class="filter" type="button" data-filter="${escapeHtml(g.name)}">${escapeHtml(g.name)} <span>${g.tools.length}</span></button>`).join("")}
+    </div>
 
     <div id="toolsList">
       ${grouped.map((g) => `
-      <div class="tool-group" data-group="${g.name}">
+      <div class="tool-group" data-group="${escapeHtml(g.name)}">
         <div class="tool-group-head">
           <span class="tool-group-title">
             <span class="ico-box">${icon(g.icon)}</span>
@@ -716,12 +794,12 @@ curl -X POST ${mcpUrl} \\
   <div class="wrap">
     <p class="section-label">Security</p>
     <h2 class="section-title">Authentication</h2>
-    <p class="section-desc">Two independent layers. Most users only need the TeleBotHost API key.</p>
+    <p class="section-desc">On the public server, your TeleBotHost key is the only credential.</p>
 
     <div class="auth-grid">
       <div class="auth-card">
-        <h3><span class="ico-box">${icon("key")}</span> <code>X-Tbh-Api-Key</code> <span class="pill">Required</span></h3>
-        <p>Your TeleBotHost API key, sent per request. The server forwards it to the TBH API and does not store it.</p>
+        <h3><span class="ico-box">${icon("key")}</span> <code>Authorization</code> <span class="pill">Your key</span></h3>
+        <p>Send either header, or both. <code>Authorization: Bearer sk_...</code> and <code>X-Tbh-Api-Key: sk_...</code> are the same key. The server forwards it and does not store it.</p>
         <p>Get it from <a href="https://telebothost.com" target="_blank" rel="noopener">telebothost.com → Developer Settings → API Keys</a>.</p>
         <div class="key-row">
           <span class="key-chip sk">sk_* full access</span>
@@ -730,8 +808,7 @@ curl -X POST ${mcpUrl} \\
       </div>
       <div class="auth-card">
         <h3><span class="ico-box">${icon("shield")}</span> <code>MCP_AUTH_TOKEN</code> <span class="pill">Optional</span></h3>
-        <p>If the server operator sets this env var, clients must also send <code>Authorization: Bearer &lt;token&gt;</code> to reach the MCP endpoint.</p>
-        <p>Use it to control who can call your deployment. End users connecting to a shared instance usually can ignore this.</p>
+        <p>Optional lock for callers who do not send a TeleBotHost key. Your own <code>sk_*</code> or <code>pub_*</code> key still opens the public server.</p>
       </div>
     </div>
   </div>
@@ -762,6 +839,7 @@ curl -X POST ${mcpUrl} \\
       <pre><button class="copy-btn" type="button">${icon("copy", "ico-sm")} Copy</button><span class="comment"># List your bots (requires TBH key)</span>
 curl -X POST ${mcpUrl} \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer sk_YOUR_KEY_HERE" \\
   -H "X-Tbh-Api-Key: sk_YOUR_KEY_HERE" \\
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_bots","arguments":{}}}'</pre>
     </div>
@@ -792,7 +870,8 @@ curl -X POST ${mcpUrl} \\
         <div class="footer-col">
           <h4>Resources</h4>
           <a href="${GITHUB_URL}" target="_blank" rel="noopener">${icon("github", "ico-sm")} GitHub</a>
-          <a href="${TBH_DOCS_URL}" target="_blank" rel="noopener">${icon("fileCode", "ico-sm")} TBH API Docs</a>
+          <a href="${TBH_DOCS_URL}" target="_blank" rel="noopener">${icon("fileCode", "ico-sm")} Developer API</a>
+          <a href="${TBL_DOCS_URL}" target="_blank" rel="noopener">${icon("search", "ico-sm")} TBL docs</a>
           <a href="${MCP_SPEC_URL}" target="_blank" rel="noopener">${icon("plug", "ico-sm")} MCP Spec</a>
           <a href="https://telebothost.com" target="_blank" rel="noopener">${icon("globe", "ico-sm")} TeleBotHost</a>
         </div>
@@ -867,16 +946,18 @@ curl -X POST ${mcpUrl} \\
     var search = document.getElementById('toolSearch');
     var noResults = document.getElementById('noResults');
     var groups = document.querySelectorAll('.tool-group');
+    var activeGroup = 'all';
 
-    search.addEventListener('input', function (e) {
-      var q = e.target.value.toLowerCase().trim();
+    function applyTools() {
+      var q = (search.value || '').toLowerCase().trim();
       var totalVisible = 0;
       groups.forEach(function (group) {
+        var allowed = activeGroup === 'all' || group.getAttribute('data-group') === activeGroup;
         var groupVisible = 0;
         group.querySelectorAll('.tool').forEach(function (tool) {
           var name = tool.getAttribute('data-name') || '';
           var desc = tool.getAttribute('data-desc') || '';
-          var match = !q || name.indexOf(q) !== -1 || desc.indexOf(q) !== -1;
+          var match = allowed && (!q || name.indexOf(q) !== -1 || desc.indexOf(q) !== -1);
           tool.classList.toggle('hidden', !match);
           if (match) groupVisible++;
         });
@@ -884,7 +965,18 @@ curl -X POST ${mcpUrl} \\
         totalVisible += groupVisible;
       });
       noResults.style.display = totalVisible === 0 ? 'block' : 'none';
+    }
+
+    document.getElementById('toolFilters').addEventListener('click', function (e) {
+      var button = e.target.closest('.filter');
+      if (!button) return;
+      activeGroup = button.getAttribute('data-filter') || 'all';
+      document.querySelectorAll('#toolFilters .filter').forEach(function (item) {
+        item.classList.toggle('active', item === button);
+      });
+      applyTools();
     });
+    search.addEventListener('input', applyTools);
   })();
 </script>
 
@@ -945,94 +1037,29 @@ function groupToolsBySection(): ToolGroup[] {
   const groups: Record<string, ToolWithTags[]> = {};
   for (const g of GROUPS) groups[g.name] = [];
 
+  const writeTools = new Set([
+    "register_bot", "delete_bots", "purge_deleted_bot", "update_bot", "pin_bots",
+    "clone_bot", "clone_bot_as_child", "transfer_bot", "reset_bot", "toggle_bot_template",
+    "update_bot_readme", "export_bot", "import_bot", "clear_bot_storage", "migrate_bot_storage",
+    "start_broadcast", "stop_broadcast", "modify_broadcast", "delete_broadcast",
+    "create_command", "update_command", "delete_commands", "delete_command",
+    "permanently_delete_command", "recover_deleted_command",
+    "create_command_folder", "update_command_folder", "delete_command_folder",
+    "create_env_var", "update_env_var", "delete_env_var", "clear_bot_logs", "install_store_bot",
+  ]);
+
   for (const tool of allTools) {
-    const name = tool.name;
-    let groupName: string;
+    const groupName = tool.group && groups[tool.group] ? tool.group : "Bot Lifecycle";
     const tags: Array<{ label: string; class: string }> = [];
-
-    if (name === "get_status") {
-      groupName = "Health";
-    } else if (
-      name.startsWith("get_public_") ||
-      name.startsWith("list_public_") ||
-      name.startsWith("list_templates") ||
-      name.startsWith("get_template") ||
-      name === "get_public_ads"
-    ) {
-      groupName = "Public Discovery";
+    if (tool.auth === "public" && tool.name !== "get_status" && tool.name !== "download_bot") {
       tags.push({ label: "public", class: "tool-tag-public" });
-    } else if (
-      name.startsWith("get_bot_storage") ||
-      name === "clear_bot_storage" ||
-      name === "migrate_bot_storage"
-    ) {
-      groupName = "Bot Storage";
-    } else if (name.includes("broadcast")) {
-      groupName = "Broadcasts";
-      if (name === "start_broadcast") tags.push({ label: "write", class: "tool-tag-write" });
-    } else if (name.includes("command") || name.includes("_folder")) {
-      groupName = "Commands";
-      if (
-        [
-          "create_command",
-          "delete_commands",
-          "delete_command",
-          "permanently_delete_command",
-          "recover_deleted_command",
-          "create_command_folder",
-          "update_command_folder",
-          "delete_command_folder",
-        ].includes(name)
-      ) {
-        tags.push({ label: "write", class: "tool-tag-write" });
-      }
-    } else if (name.includes("_env_")) {
-      groupName = "Env Vars";
-      if (["create_env_var", "update_env_var", "delete_env_var"].includes(name)) {
-        tags.push({ label: "write", class: "tool-tag-write" });
-      }
-    } else if (
-      name === "get_bot_logs" ||
-      name === "clear_bot_logs" ||
-      name === "get_bot_analytics"
-    ) {
-      groupName = "Logs & Analytics";
-      if (name === "clear_bot_logs") tags.push({ label: "write", class: "tool-tag-write" });
-    } else if (name === "list_store_bots" || name === "install_store_bot") {
-      groupName = "Community Store";
-      if (name === "install_store_bot") tags.push({ label: "write", class: "tool-tag-write" });
-    } else if (name === "get_quota") {
-      groupName = "Quota";
-    } else if (name.startsWith("search_")) {
-      groupName = "Docs Search";
-      tags.push({ label: "public", class: "tool-tag-public" });
-    } else {
-      groupName = "Bot Lifecycle";
-      if (["download_bot", "import_bot"].includes(name)) {
-        tags.push({ label: "binary", class: "tool-tag-binary" });
-      } else if (
-        [
-          "register_bot",
-          "delete_bots",
-          "purge_deleted_bot",
-          "update_bot",
-          "pin_bots",
-          "clone_bot",
-          "clone_bot_as_child",
-          "transfer_bot",
-          "reset_bot",
-          "toggle_bot_template",
-          "update_bot_readme",
-          "export_bot",
-        ].includes(name)
-      ) {
-        tags.push({ label: "write", class: "tool-tag-write" });
-      }
     }
-
-    if (groups[groupName]) {
-      groups[groupName].push({ name: tool.name, description: tool.description, tags });
+    if (tool.name === "download_bot" || tool.name === "import_bot") {
+      tags.push({ label: "binary", class: "tool-tag-binary" });
+    } else if (writeTools.has(tool.name)) {
+      tags.push({ label: "write", class: "tool-tag-write" });
     }
+    groups[groupName].push({ name: tool.name, description: tool.description, tags });
   }
 
   return GROUPS.map((g) => ({

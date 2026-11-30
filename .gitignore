@@ -4,4 +4,6 @@ dist/
 .env
 .env.local
 *.log
+data/*.json
+data/*.tmp
 .vercel
