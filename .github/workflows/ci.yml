@@ -33,6 +33,9 @@ jobs:
       - name: Security checks
         run: npm run test:security
 
+      - name: SSE session checks
+        run: npm run test:sse
+
       - name: Start MCP server
         run: |
           npm start &

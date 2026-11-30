@@ -23,6 +23,7 @@ import { SERVER_VERSION } from "./version.js";
 
 const SERVER_NAME = "telebothost-mcp";
 const PROTOCOL_VERSION = "2024-11-05";
+const SUPPORTED_PROTOCOLS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 
@@ -31,12 +32,16 @@ const METHOD_RE = /^(?:notifications\/[a-zA-Z0-9_-]{1,64}|[a-z][a-z0-9/_-]{0,64}
 export interface RpcResponse {
   status: number;
   body: unknown | null;
+  /** Key used for this call. Never written to the HTTP body. */
+  apiKey?: string;
 }
 
 export interface McpCallOptions {
   headers: HeaderBag;
   rawBody: string;
   socketIp?: string;
+  /** Key remembered for this SSE session. Used only when the request has no key of its own. */
+  sessionApiKey?: string;
 }
 
 export function logAuthMode(): void {
@@ -136,7 +141,9 @@ export async function handleMcpPost(opts: McpCallOptions): Promise<RpcResponse> 
     return rpcError(messageId(msg), -32602, key.error);
   }
 
-  return dispatchRpc(msg, key.apiKey);
+  const apiKey = key.apiKey ?? (opts.sessionApiKey && isApiKey(opts.sessionApiKey) ? opts.sessionApiKey : undefined);
+  const response = await dispatchRpc(msg, apiKey);
+  return { ...response, apiKey };
 }
 
 export async function dispatchRpc(msg: unknown, apiKey: string | undefined): Promise<RpcResponse> {
@@ -161,8 +168,12 @@ export async function dispatchRpc(msg: unknown, apiKey: string | undefined): Pro
   }
 
   if (method === "initialize") {
+    const requested = params.protocolVersion;
+    const protocolVersion = typeof requested === "string" && SUPPORTED_PROTOCOLS.has(requested)
+      ? requested
+      : PROTOCOL_VERSION;
     return rpcResult(id, {
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
     });

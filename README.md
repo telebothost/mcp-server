@@ -52,7 +52,7 @@
 ```
 ┌─────────────────┐      POST /api/mcp       ┌─────────────────────┐      Bearer sk_*      ┌─────────────────────┐
 │                 │      JSON-RPC 2.0        │  MCP Server         │      HTTPS            │  TeleBotHost API    │
-│  Claude Desktop │  ───────────────────▶   │  (stateless)        │  ───────────────────▶ │  api.telebothost.com│
+│  Claude Desktop │  ───────────────────▶   │  JSON or SSE        │  ───────────────────▶ │  api.telebothost.com│
 │  Cursor         │                          │  76 tools           │                       │                     │
 │  Continue       │  ◀───────────────────   │  JSON-RPC router    │  ◀─────────────────── │  64 endpoints       │
 │  Cline          │      JSON response      │  TBH API client     │      JSON             │                     │
@@ -67,7 +67,7 @@
                                              └─────────────────┘
 ```
 
-**Transport:** Streamable HTTP (stateless JSON-RPC 2.0 over HTTP POST)
+**Transport:** Streamable HTTP (JSON-RPC 2.0). Node hosts also keep an SSE session.
 **Runtime:** Node.js 20+ · TypeScript 5.9 · @modelcontextprotocol/sdk 1.x
 
 ---
@@ -292,7 +292,7 @@ Leave `TELEBOTHOST_API_KEY` unset on a public host. Every client sends their own
 
 ---
 
-## Available Tools (74)
+## Available Tools (76)
 
 ### Health (1)
 
@@ -429,27 +429,29 @@ Leave `TELEBOTHOST_API_KEY` unset on a public host. Every client sends their own
 
 ## MCP Protocol
 
-This server implements the [Model Context Protocol](https://modelcontextprotocol.io) **Streamable HTTP transport** in **stateless mode** — perfect for serverless platforms.
+This server implements the [Model Context Protocol](https://modelcontextprotocol.io) **Streamable HTTP** transport. Vercel answers each POST with JSON. The Node server on Render or Railway also opens an SSE session when the client sends `Accept: text/event-stream`.
 
 ### JSON-RPC 2.0 Methods Supported
 
 | Method | Behavior |
 |--------|----------|
-| `initialize` | Returns `protocolVersion: 2024-11-05`, server capabilities, and server info |
+| `initialize` | Returns the client's protocol version when it is `2025-06-18`, `2025-03-26`, or `2024-11-05`. A Node SSE client also receives `Mcp-Session-Id`. |
 | `notifications/initialized` | Returns HTTP 202 (acknowledged, no body) |
 | `ping` | Returns empty `{result: {}}` — health check |
-| `tools/list` | Returns all 68 tool definitions (name, description, inputSchema) |
+| `tools/list` | Returns all 76 tool definitions (name, description, inputSchema) |
 | `tools/call` | Executes a tool by name with arguments; returns `{content, isError}` |
 
-### Stateless Design
+### Sessions
 
-Each HTTP request creates a fresh server instance — no session persistence, no in-memory state. This means:
+Vercel answers each POST with JSON and keeps no session. A plain `GET` there is HTTP 405.
 
-- Works on Vercel serverless, AWS Lambda, Cloudflare Workers
-- Horizontally scalable (any number of replicas)
-- No cold-start session affinity issues
-- No server-initiated notifications (clients must poll)
-- No SSE streaming (single JSON response per request)
+The Node server on Render, Railway, or Fly.io also does this:
+
+- `POST` with `Accept: application/json, text/event-stream` answers with one SSE `message` event and sets `Mcp-Session-Id` on `initialize`.
+- `GET` with that id and `Accept: text/event-stream` stays open and sends a ping comment every 15 seconds.
+- A later `POST` with the same id reuses the key from that session. A key on the new request replaces it.
+- `DELETE` with the session id closes the stream.
+- A `GET` that does not ask for `text/event-stream` stays HTTP 405.
 
 ### Request/Response Format
 
@@ -788,8 +790,10 @@ telebothost-mcp/
 |--------|------|-------------|
 | `GET` | `/` | Documentation page (HTML) — tool list, quick start, configs |
 | `GET` | `/docs` | Alias for `/` |
-| `GET` | `/api/health` | JSON health probe — `{"status":"ok","version":"2.2.0",...}` |
-| `POST` | `/api/mcp` | MCP JSON-RPC endpoint (initialize, tools/list, tools/call) |
+| `GET` | `/api/health` | JSON health probe — `{"status":"ok","version":"2.3.0",...}` |
+| `POST` | `/api/mcp` | MCP JSON-RPC. SSE when `Accept` includes `text/event-stream`. |
+| `GET` | `/api/mcp` | Node only. Open the SSE session with `Mcp-Session-Id`. |
+| `DELETE` | `/api/mcp` | Node only. Close that session. |
 
 ---
 
@@ -802,7 +806,7 @@ telebothost-mcp/
 - [x] **v2.0.0** — 68 tools: full CRUD for commands + folders, env vars, logs, analytics, docs search (TBH API, TBL lang, Telegram Bot API)
 - [x] **v2.1.0** — Docker support, GitHub Actions CI, automated coverage check in CI
 - [x] **v2.2.0** — 76 tools, live TBL and Telegram docs, public per-user keys, and localhost own-key mode
-- [ ] **v2.3.0** — SSE streaming transport for stateful deployments (Render/Railway)
+- [x] **v2.3.0** — SSE streaming transport for stateful deployments (Render/Railway)
 - [ ] **v3.0.0** — Tool-level RBAC, audit logging, multi-region deployment guide
 
 ---
@@ -829,7 +833,7 @@ Special thanks to **Cyber** ([@CyberXCoding](https://t.me/CyberXCoding)) for cre
 
 ## License
 
-[MIT](LICENSE) © Muiz Ahmed ([mmuizahmed](https://github.com/mmuizahmed))
+[MIT](LICENSE)
 
 ---
 
@@ -840,7 +844,3 @@ Special thanks to **Cyber** ([@CyberXCoding](https://t.me/CyberXCoding)) for cre
 - **MCP Specification:** [modelcontextprotocol.io](https://modelcontextprotocol.io)
 - **GitHub:** [github.com/telebothost/mcp-server](https://github.com/telebothost/mcp-server)
 - **Issues:** [GitHub Issues](https://github.com/telebothost/mcp-server/issues)
-
----
-
-Built for the TeleBotHost community by [Muiz Ahmed](https://github.com/mmuizahmed)

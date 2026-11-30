@@ -883,7 +883,7 @@ curl -X POST ${mcpUrl} \\
       </div>
     </div>
     <div class="footer-bottom">
-      <p class="footer-meta">MIT License · Built for the TeleBotHost community</p>
+      <p class="footer-meta">MIT License</p>
       <div class="footer-badges">
         <span class="footer-badge"><span class="dot" aria-hidden="true"></span> ${SERVER_NAME}</span>
         <span class="footer-badge">v${SERVER_VERSION}</span>

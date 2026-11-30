@@ -26,7 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     res.status(405).json({
       error: "Method not allowed",
-      hint: "Stateless MCP endpoint — use POST. SSE streaming (GET) is not supported.",
+      hint: "This serverless endpoint is POST JSON. SSE sessions are served by the Node server on Render or Railway.",
     });
     return;
   }
