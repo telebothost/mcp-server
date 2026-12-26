@@ -1,11 +1,13 @@
 import OAuthProvider, { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { KVNamespace } from "@cloudflare/workers-types";
-import { consentPage, scopes } from "./consent.js";
+import { consentPage } from "./consent.js";
 import { isSecretKey } from "../lib/api-key.js";
 import { DEFAULT_BASE_URL, TbhClient } from "../lib/client.js";
 import { allTools, toolCatalog } from "../lib/tools.js";
 
-type Scope = typeof scopes[number];
+const accessScopes = ["docs:read", "bots:read", "bots:secrets", "bots:write", "broadcasts:write", "bots:delete"] as const;
+type Scope = typeof accessScopes[number];
+const scopes = [...accessScopes, "offline_access"];
 
 export interface Env {
   MCP_API_KEY?: string;
@@ -54,18 +56,17 @@ async function authorize(request: Request, env: Env): Promise<Response> {
   }
   const form = await request.formData();
   const handle = String(form.get("handle"));
-  if (form.get("decision") !== "approve") {
+  // Never interpret a submission from the old, selective form as full consent.
+  if (form.get("decision") !== "approve-full") {
     const { headers, redirectTo } = await oauth.denyConsent(request, handle);
     headers.set("Location", redirectTo);
     return new Response(null, { status: 303, headers });
   }
   const key = String(form.get("key")).trim();
-  const selected = form.getAll("scope");
-  const scope = scopes.filter(s => s === "docs:read" || selected.includes(s));
   if (!isSecretKey(key)) {
     return new Response("Use a TeleBotHost secret key starting with sk_. Go back and try again.", { status: 400 });
   }
-  const approved = await oauth.approveConsent(request, handle, { scope });
+  const approved = await oauth.approveConsent(request, handle, { scope: [...scopes] });
   let userId: string;
   try {
     const client = new TbhClient({ apiKey: key, baseUrl: env.TELEBOTHOST_API_BASE || DEFAULT_BASE_URL });
@@ -115,7 +116,7 @@ export function oauthProvider(origin: string, mcp: McpHandler) {
     clientRegistrationEndpoint: "/oauth/register",
     clientIdMetadataDocumentEnabled: true,
     scopesSupported: scopes,
-    requiredScopes: ["docs:read"],
+    requiredScopes: [...accessScopes],
     resourceMetadata: { resource: origin + "/mcp", authorization_servers: [origin] },
     accessTokenTTL: 3600,
     refreshTokenTTL: 30 * 86400,

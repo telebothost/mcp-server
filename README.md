@@ -65,18 +65,18 @@ account key there. The Worker verifies it against `GET /api/v1/user/me`.
 This is account linking with a key, separate from your dashboard login.
 Never enter a key in chat or a URL.
 
-The public docs scope is included. Select `bots:read` for bot information,
-commands and logs. The Worker requires an `sk_` key even for read access. Leave advanced permissions unchecked for a read-only connection. `bots:secrets` includes environment values and exports,
-`bots:write` includes executable command edits, `broadcasts:write` allows
-mass messaging, and `bots:delete` includes transfers, resets and migrations.
-Give write access only to trusted clients. Code edits can affect private data.
+New OAuth connections require a TeleBotHost `sk_` account key. Choosing
+**Allow full access** authorizes every MCP tool available to that key,
+including exports, environment secrets, broadcasts, code changes, transfers
+and deletion. Choose Deny if you do not trust the app with these permissions.
+Existing restricted grants retain their limits until you reconnect.
 OAuth requests ignore the shared key and any supplied `X-Tbh-Api-Key`.
 
 OAuth uses the canonical `OAUTH_ORIGIN` only. The discovery endpoints are
 `/.well-known/oauth-protected-resource/mcp` and
 `/.well-known/oauth-authorization-server`. Registration, PKCE, token exchange,
 refresh and revocation use Cloudflare's OAuth provider. Access tokens last one
-hour. Selecting `offline_access` enables rotating refresh tokens for up to 30 days.
+hour. New connections include rotating refresh tokens for up to 30 days.
 Use the advertised revocation endpoint to revoke the grant with its refresh
 token. Revoke the underlying account key in TeleBotHost if compromised.
 

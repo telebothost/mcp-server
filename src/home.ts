@@ -18,8 +18,8 @@ export function home(url: URL, head: boolean, oauth: boolean): Response {
     <div class="endpoint"><code id="endpoint">${endpoint}</code><button type="button" class="btn primary">${icon("copy")}<span aria-live="polite">Copy</span></button></div>
     ${oauth ? `<h3>Connect with ChatGPT</h3>
     <ol><li>Select OAuth in the connection settings and choose Connect.</li>
-    <li>Check the return destination, choose permissions and enter your TeleBotHost <code>sk_</code> key. Select <strong>Read bots</strong> to list your bots.</li>
-    <li>Choose <strong>Allow access</strong>, then ask ChatGPT to run <code>get_status</code>.</li></ol>
+    <li>Check the return destination. Only enter your TeleBotHost <code>sk_</code> key if you trust the app with full access to your bots.</li>
+    <li>Choose <strong>Allow full access</strong>, then ask ChatGPT to run <code>get_status</code>.</li></ol>
     <details class="help"><summary>Manual Bearer setup ${icon("down")}</summary>${manual}</details>`
     : `<h3>Manual Bearer setup</h3>${manual}`}
     <details class="help"><summary>Why do I see “Unauthorized”? ${icon("down")}</summary>

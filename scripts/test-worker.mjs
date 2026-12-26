@@ -92,9 +92,9 @@ async function oauthTest() {
     body: new URLSearchParams({ handle: cancelHandle, decision: "deny" }),
   });
   assert.equal(new URL(cancel.headers.get("location")).searchParams.get("error"), "access_denied");
-  const consent = new URLSearchParams({ handle, decision: "approve", key });
-  consent.append("scope", "bots:read");
-  consent.append("scope", "offline_access");
+  assert.doesNotMatch(html, /checkbox|name="scope"/);
+  assert.match(html, /Allow full access/);
+  const consent = new URLSearchParams({ handle, decision: "approve-full", key });
   const publicKeyConsent = new URLSearchParams(consent);
   publicKeyConsent.set("key", key.replace("sk_", "pub_"));
   assert.ok(html.includes("sk_") && !html.includes("pub_"));
@@ -121,18 +121,29 @@ async function oauthTest() {
     fetch: fetchLocal,
   });
   await linked.connect(transport);
-  const deletion = (await linked.listTools()).tools.find(tool => tool.name === "delete_bots");
+  const discovered = (await linked.listTools()).tools;
+  for (const tool of discovered) {
+    for (const scope of tool._meta.securitySchemes[0].scopes) {
+      assert.ok(tokens.scope.split(" ").includes(scope), tool.name + " missing " + scope);
+    }
+  }
+  const deletion = discovered.find(tool => tool.name === "delete_bots");
   assert.deepEqual(deletion._meta.securitySchemes[0].scopes, ["docs:read", "bots:delete"]);
   assert.deepEqual((await linked.callTool({ name: "list_bots" })).structuredContent, { bots: [] });
-  const denied = await linked.callTool({ name: "delete_bots", arguments: { ids: [1] } });
-  assert.equal(denied.isError, true);
-  assert.match(denied._meta["mcp/www_authenticate"][0], /insufficient_scope/);
-  assert.match(denied.content[0].text, /bots:delete/);
   await linked.close();
-  const refreshed = await exchange({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, resource });
+  const refreshed = await exchange({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, resource, scope: "docs:read bots:read" });
   assert.equal(refreshed.status, 200);
   const next = await refreshed.json();
   assert.ok(next.refresh_token && next.refresh_token !== tokens.refresh_token);
+  const restricted = new Client({ name: "restricted-test", version: "1" });
+  await restricted.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: "Bearer " + next.access_token } }, fetch: fetchLocal,
+  }));
+  const denied = await restricted.callTool({ name: "delete_bots", arguments: { ids: [1] } });
+  assert.equal(denied.isError, true);
+  assert.match(denied._meta["mcp/www_authenticate"][0], /insufficient_scope/);
+  assert.match(denied.content[0].text, /bots:delete/);
+  await restricted.close();
   const revoke = await exchange({ token: next.refresh_token, token_type_hint: "refresh_token" }, issuer.revocation_endpoint);
   assert.equal(revoke.status, 200);
   assert.equal((await fetchLocal(resource, { headers: { Authorization: "Bearer " + next.access_token } })).status, 401);

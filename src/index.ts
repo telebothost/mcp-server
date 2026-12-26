@@ -30,11 +30,11 @@ const tblGuide = [
 const byName = new Map(allTools.map(tool => [tool.name, tool]));
 const guide = [
   "Connect with Streamable HTTP at /mcp on the configured Worker domain.",
-  "For OAuth, connect your own account and select permissions on the TeleBotHost consent page.",
+  "For OAuth, connect your own account and review full access on the TeleBotHost consent page.",
   "For manual access, use the Worker Bearer token on every request.",
   "For manual account access, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
   "Keep MCP and TeleBotHost account keys in client settings. Never paste them into prompts or tool arguments.",
-  "Use an sk_ account key and grant only the permissions you need. Confirm the target and impact before writes.",
+  "Only connect trusted apps with an sk_ account key. Confirm the target and impact before writes.",
 ].join("\n");
 
 function createServer(apiKey: string | undefined, baseUrl: string, scopes?: string[], origin?: string) {
@@ -53,7 +53,7 @@ function createServer(apiKey: string | undefined, baseUrl: string, scopes?: stri
       const challenge = `Bearer error="insufficient_scope", error_description="Additional permissions required", scope="${required.join(" ")}", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
       return {
         isError: true,
-        content: [{ type: "text", text: "Reconnect and approve " + required.join(" ") + " to use this tool." }],
+        content: [{ type: "text", text: "This connection lacks " + required.join(" ") + ". Reconnect and approve full access to use this tool." }],
         _meta: { "mcp/www_authenticate": [challenge] },
       };
     }
