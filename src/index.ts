@@ -2,7 +2,7 @@ import type { SubtleCrypto as WorkerCrypto } from "@cloudflare/workers-types";
 import { createMcpHandler } from "agents/mcp/server";
 import { McpServer, ProtocolError, INVALID_PARAMS, readRequestBody } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { isApiKey } from "../lib/api-key.js";
+import { isSecretKey } from "../lib/api-key.js";
 import { DEFAULT_BASE_URL, TbhClient } from "../lib/client.js";
 import { runTool } from "../lib/run-tool.js";
 import { allTools, instructions, toolCatalog } from "../lib/tools.js";
@@ -34,7 +34,7 @@ const guide = [
   "For manual access, use the Worker Bearer token on every request.",
   "For manual account access, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
   "Keep MCP and TeleBotHost account keys in client settings. Never paste them into prompts or tool arguments.",
-  "Use a read-only pub_ key for inspection. Confirm the target and impact before writes.",
+  "Use an sk_ account key and grant only the permissions you need. Confirm the target and impact before writes.",
 ].join("\n");
 
 function createServer(apiKey: string | undefined, baseUrl: string, scopes?: string[], origin?: string) {
@@ -137,8 +137,8 @@ export default {
     }
     const supplied = request.headers.get("X-Tbh-Api-Key");
     const apiKey = supplied ?? env.TELEBOTHOST_API_KEY?.trim();
-    if ((supplied !== null || apiKey) && !isApiKey(apiKey)) {
-      return new Response("Invalid TeleBotHost API key", { status: 400 });
+    if ((supplied !== null || apiKey) && !isSecretKey(apiKey)) {
+      return new Response("A TeleBotHost sk_ key is required", { status: 400 });
     }
     return serveMcp(request, env, apiKey || undefined);
   },

@@ -1,7 +1,7 @@
 # Required for manual Bearer access. Use a long random secret distinct from the upstream key.
 MCP_API_KEY=
 OAUTH_ORIGIN=http://localhost:8787
-# Optional fallback when the client omits X-Tbh-Api-Key.
+# Optional sk_ fallback when the client omits X-Tbh-Api-Key.
 TELEBOTHOST_API_KEY=
 # Optional trusted upstream override.
 # TELEBOTHOST_API_BASE=https://api.telebothost.com/api/v1

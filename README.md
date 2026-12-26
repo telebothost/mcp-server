@@ -66,8 +66,7 @@ This is account linking with a key, separate from your dashboard login.
 Never enter a key in chat or a URL.
 
 The public docs scope is included. Select `bots:read` for bot information,
-commands and logs. Prefer a read-only `pub_` key. The remaining options need
-an `sk_` key. `bots:secrets` includes environment values and exports,
+commands and logs. The Worker requires an `sk_` key even for read access. Leave advanced permissions unchecked for a read-only connection. `bots:secrets` includes environment values and exports,
 `bots:write` includes executable command edits, `broadcasts:write` allows
 mass messaging, and `bots:delete` includes transfers, resets and migrations.
 Give write access only to trusted clients. Code edits can affect private data.
@@ -93,10 +92,9 @@ propagate. MCP itself uses no session storage. For local OAuth testing set
 Choose a long random Worker token. Send `Authorization: Bearer <MCP_API_KEY>` on **every**
 MCP request, including public tool calls. For account tools, use one of these options.
 
-- Send each user's TeleBotHost key through `X-Tbh-Api-Key`. This header takes precedence.
+- Send each user's TeleBotHost `sk_` key through `X-Tbh-Api-Key`. This header takes precedence.
 - For a private deployment, run `npx wrangler secret put TELEBOTHOST_API_KEY` to supply
-  a fallback. Everyone with the Worker token can use that account. Prefer a read-only
-  `pub_` key unless writes are necessary.
+  a fallback. Everyone with the Worker token can use that account. Only configure a shared `sk_` key if every token holder is trusted with full write access.
 
 Choose a remote HTTP connection and configure the bearer token in the client's secure settings.
 Check discovery with `tools/list`, then try `get_status`. Resource and prompt

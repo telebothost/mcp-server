@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { allTools, toolCatalog } from "../lib/tools.ts";
 
 const token = randomUUID();
-const key = "pub_" + Array.from({ length: 3 }, () => randomUUID()).join(".");
+const key = "sk_" + Array.from({ length: 3 }, () => randomUUID()).join(".");
 const url = new URL("https://mcp-server.test-account.workers.dev/mcp");
 const worker = new Miniflare({
   workers: [{
@@ -95,10 +95,11 @@ async function oauthTest() {
   const consent = new URLSearchParams({ handle, decision: "approve", key });
   consent.append("scope", "bots:read");
   consent.append("scope", "offline_access");
-  const elevated = new URLSearchParams(consent);
-  elevated.append("scope", "bots:write");
+  const publicKeyConsent = new URLSearchParams(consent);
+  publicKeyConsent.set("key", key.replace("sk_", "pub_"));
+  assert.ok(html.includes("sk_") && !html.includes("pub_"));
   assert.equal((await fetchLocal(issuer.authorization_endpoint, {
-    method: "POST", headers: { cookie, origin }, body: elevated,
+    method: "POST", headers: { cookie, origin }, body: publicKeyConsent,
   })).status, 400);
   const approve = await fetchLocal(issuer.authorization_endpoint, {
     method: "POST", headers: { cookie, origin }, body: consent,
@@ -151,6 +152,10 @@ try {
     const response = await worker.dispatchFetch(url, { method: "POST", headers: { authorization } });
     assert.equal(response.status, 401);
   }
+  const invalidKey = await worker.dispatchFetch(url, {
+    headers: { Authorization: "Bearer " + token, "X-Tbh-Api-Key": key.replace("sk_", "pub_") },
+  });
+  assert.equal(invalidKey.status, 400);
   let accountKey;
   const transport = new StreamableHTTPClientTransport(url, {
     requestInit: { headers: { Authorization: "Bearer " + token, Origin: "https://client.example" } },

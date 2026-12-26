@@ -9,3 +9,7 @@ export function isApiKey(value: string | undefined | null): boolean {
   const key = value.trim();
   return key.length >= 40 && key.length <= 200 && API_KEY_RE.test(key);
 }
+
+export function isSecretKey(value: string | undefined | null): value is string {
+  return !!value && value.startsWith("sk_") && isApiKey(value);
+}
