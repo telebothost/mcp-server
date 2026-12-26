@@ -5,7 +5,7 @@
  * and is shared with the standalone Node server.
  */
 
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "../lib/vercel.js";
 import { JSON_HEADERS } from "../lib/guard.js";
 import { handleMcpPost } from "../lib/rpc.js";
 

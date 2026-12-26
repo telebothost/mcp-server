@@ -5,7 +5,7 @@
  * and programmatic introspection.
  */
 
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "../lib/vercel.js";
 import { generateHealthJson, healthHeaders, resolveRequestOrigin } from "../lib/docs.js";
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {

@@ -1,12 +1,11 @@
 # TeleBotHost MCP Server — production image
-FROM node:20.18.0-alpine
+FROM node:24.24.0-alpine
 
 WORKDIR /app
 
 # Install dependencies first for better layer caching.
-# package-lock.json is not committed yet, so the image uses npm install.
-COPY package.json ./
-RUN npm install --omit=dev && addgroup -S mcp && adduser -S mcp -G mcp
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && addgroup -S mcp && adduser -S mcp -G mcp
 
 # App source (tsx runs TypeScript directly)
 COPY api ./api

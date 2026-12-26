@@ -19,7 +19,7 @@ services:
     healthCheckGracePeriodSeconds: 30
     envVars:
       - key: NODE_VERSION
-        value: 20.18.0
+        value: 24.24.0
       - key: TELEBOTHOST_API_KEY
         sync: false  # set manually in dashboard (secret)
       - key: MCP_AUTH_TOKEN

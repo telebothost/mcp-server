@@ -2,7 +2,7 @@
  * Vercel serverless endpoint: GET /docs  →  Documentation page (alias for /).
  */
 
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "../lib/vercel.js";
 import { generateDocsHtml, htmlHeaders, resolveRequestOrigin } from "../lib/docs.js";
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {
