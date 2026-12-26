@@ -9,6 +9,47 @@
 
 ---
 
+## Cloudflare Worker
+
+Use **Streamable HTTP** at `https://mcp.telebothost.com/mcp`. Each request is independent.
+The Worker serves the same 76 tools as the Node server. It also provides two read-only
+resources (`telebothost://mcp/connection` and `telebothost://mcp/tools`) and two
+prompts (`diagnose_bot` and `telegram_reference`). No Durable Objects are required.
+
+Use Node 24 for the Worker toolchain. Sign in to Wrangler with access to the
+`telebothost.com` zone, then run the following commands from the repository root.
+
+```sh
+npm ci
+npm run test:worker
+npx wrangler secret put MCP_API_KEY
+npx wrangler deploy
+```
+
+Choose a long random Worker token. Send `Authorization: Bearer <MCP_API_KEY>` on **every**
+MCP request, including public tool calls. For account tools, use one of these options.
+
+- Send each user's TeleBotHost key through `X-Tbh-Api-Key`. This header takes precedence.
+- For a private deployment, run `npx wrangler secret put TELEBOTHOST_API_KEY` to supply
+  a fallback. Everyone with the Worker token can use that account. Prefer a read-only
+  `pub_` key unless writes are necessary.
+
+For Claude, ChatGPT, or another MCP harness, choose a remote HTTP connection and
+configure the bearer token in the client's secure settings. Clients that only offer
+OAuth or anonymous access need a trusted adapter that injects the header. This
+Worker does not implement OAuth. Never put credentials into the URL or chat.
+Check discovery with `tools/list`, then try `get_status`. Resource and prompt
+support varies by client.
+
+For local testing, copy `.dev.vars.example` to `.dev.vars`, set the token, and
+run `npx wrangler dev`. Only override `TELEBOTHOST_API_BASE` with a trusted API
+endpoint because it receives account credentials. Telegram reference tools fetch
+the public spec on demand and cache the parsed index in the Worker isolate.
+Check production CPU usage for cold documentation lookups and large ZIP transfers.
+
+The remaining setup and authentication instructions apply to the original Node,
+stdio, and Vercel transports.
+
 ## Features
 
 - **76 Tools** — Full coverage of the TeleBotHost Developer API, plus live TeleBotHost and Telegram Bot API docs

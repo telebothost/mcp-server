@@ -10,17 +10,20 @@ export function json(data: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
 }
 
+// Older Node runtimes lack the native Uint8Array base64 methods.
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 export function binary(data: ArrayBuffer, contentType: string, filename?: string): ToolResult {
   const bytes = new Uint8Array(data);
-  let binaryStr = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binaryStr += String.fromCharCode.apply(
-      null,
-      Array.from(bytes.subarray(i, i + chunkSize)) as unknown as number[],
-    );
-  }
-  const base64 = typeof btoa !== "undefined" ? btoa(binaryStr) : Buffer.from(bytes).toString("base64");
+  const base64 = "toBase64" in bytes && typeof bytes.toBase64 === "function"
+    ? bytes.toBase64()
+    : encodeBase64(bytes);
   return {
     content: [{
       type: "text",
@@ -114,10 +117,14 @@ const DOCS_MAX_BYTES = 4 * 1024 * 1024;
 export async function fetchDocs(url: string, accept: string): Promise<{ status: number; ok: boolean; text: string }> {
   const res = await fetch(url, {
     method: "GET",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15_000),
     headers: { Accept: accept, "User-Agent": `telebothost-mcp/${SERVER_VERSION}` },
   });
+  if (res.status >= 300 && res.status < 400 && res.headers.has("location")) {
+    await res.body?.cancel();
+    throw new Error("Upstream redirect refused");
+  }
   const declared = Number(res.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > DOCS_MAX_BYTES) {
     await res.body?.cancel();

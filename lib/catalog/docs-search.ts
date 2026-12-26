@@ -1,5 +1,5 @@
 import type { ToolDef } from "../types.js";
-import { loadTelegramSpec, telegramFields, TG_DOCS_URL, TG_SPEC_URL, type TgEntry } from "../telegram-spec.js";
+import { fetchTelegramSpec, telegramFields, TG_DOCS_URL, TG_SPEC_URL, type TgEntry } from "../telegram.js";
 import { catalog, fetchDocs, json, resultLimit, searchQuery, snippets, stripHtml } from "./kit.js";
 
 const DOCS_ORIGIN = "https://docs.telebothost.com";
@@ -260,7 +260,7 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
       },
       required: ["query"],
     },
-    handler: async (a, _c) => {
+    handler: async (a, _c, loadTelegramSpec = fetchTelegramSpec) => {
       const query = searchQuery(a);
       const limit = resultLimit(a.limit, 3, 5);
       const spec = await loadTelegramSpec();
@@ -298,7 +298,7 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
       },
       required: ["name"],
     },
-    handler: async (a, _c) => {
+    handler: async (a, _c, loadTelegramSpec = fetchTelegramSpec) => {
       const name = telegramName(a.name);
       const spec = await loadTelegramSpec();
       const needle = name.toLowerCase();

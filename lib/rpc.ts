@@ -18,7 +18,8 @@ import {
   type HeaderBag,
 } from "./guard.js";
 import { allTools } from "./tools.js";
-import { TbhApiError } from "./types.js";
+import { runTool } from "./run-tool.js";
+import { loadTelegramSpec } from "./telegram-spec.js";
 import { SERVER_VERSION } from "./version.js";
 
 const SERVER_NAME = "telebothost-mcp";
@@ -215,23 +216,7 @@ export async function dispatchRpc(msg: unknown, apiKey: string | undefined): Pro
     }
 
     const client = new TbhClient({ apiKey: apiKey ?? null });
-    try {
-      const result = await tool.handler(args as Record<string, unknown>, client);
-      return rpcResult(id, result);
-    } catch (err) {
-      if (err instanceof TbhApiError) {
-        const detail = err.data ? `\n${truncate(JSON.stringify(err.data), 2000)}` : "";
-        return rpcResult(id, {
-          content: [{ type: "text", text: `TeleBotHost API error ${err.status}: ${truncate(err.message, 500)}${detail}` }],
-          isError: true,
-        });
-      }
-      const message = err instanceof Error ? err.message : "Tool failed";
-      return rpcResult(id, {
-        content: [{ type: "text", text: `Error: ${truncate(message, 500)}` }],
-        isError: true,
-      });
-    }
+    return rpcResult(id, await runTool(tool, args as Record<string, unknown>, client, loadTelegramSpec));
   }
 
   return rpcError(id, -32601, `Method not found: ${method}`);
@@ -254,9 +239,4 @@ function rpcResult(id: string | number | null, result: unknown): RpcResponse {
 
 function rpcError(id: string | number | null, code: number, message: string): RpcResponse {
   return { status: 200, body: { jsonrpc: "2.0", id, error: { code, message } } };
-}
-
-function truncate(value: string, max: number): string {
-  if (value.length <= max) return value;
-  return `${value.slice(0, max)}... (truncated)`;
 }

@@ -2,6 +2,11 @@
  * Shared types for the TBH MCP server.
  */
 
+import type { TgSpec } from "./telegram.js";
+import type { Tool } from "@modelcontextprotocol/server";
+
+export type SpecLoader = () => Promise<TgSpec>;
+
 /** Result returned by every MCP tool handler. */
 export interface ToolResult {
   content: Array<{ type: "text"; text: string }>;
@@ -19,12 +24,12 @@ export interface ToolDef {
   auth?: "public" | "key";
   inputSchema: {
     type: "object";
-    properties: Record<string, unknown>;
+    properties: NonNullable<Tool["inputSchema"]["properties"]>;
     required?: string[];
     additionalProperties?: boolean;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  handler: (args: Record<string, unknown>, client: TbhClientLike) => Promise<any>;
+  handler: (args: Record<string, unknown>, client: TbhClientLike, loadTelegramSpec?: SpecLoader) => Promise<any>;
 }
 
 /** Subset of TbhClient that tool handlers depend on. */

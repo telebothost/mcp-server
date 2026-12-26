@@ -11,11 +11,11 @@
  *   - Rate-limit header capture
  */
 
-import { isApiKey } from "./guard.js";
+import { isApiKey } from "./api-key.js";
 import { SERVER_VERSION } from "./version.js";
 import { TbhApiError, type TbhResponse } from "./types.js";
 
-const DEFAULT_BASE_URL = "https://api.telebothost.com/api/v1";
+export const DEFAULT_BASE_URL = "https://api.telebothost.com/api/v1";
 const MAX_RETRIES = 2;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RETRY_DELAY_MS = 5_000;
@@ -137,9 +137,13 @@ export class TbhClient {
           method,
           headers,
           body,
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
+        if (res.status >= 300 && res.status < 400 && res.headers.has("location")) {
+          await res.body?.cancel();
+          throw new Error("Upstream redirect refused");
+        }
 
         if (res.status === 429 && attempt < MAX_RETRIES) {
           const delayMs = retryDelay(res.headers.get("retry-after"), attempt);

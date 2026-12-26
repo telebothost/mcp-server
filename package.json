@@ -8,6 +8,7 @@
     "start": "node --import tsx server.ts",
     "dev": "node --import tsx --watch server.ts",
     "typecheck": "tsc --noEmit",
+    "test:worker": "wrangler deploy --dry-run --outdir .wrangler/test-bundle && node --import tsx scripts/test-worker.mjs",
     "test:coverage": "node --import tsx scripts/check-coverage.ts",
     "test:security": "node --import tsx scripts/test-security.ts",
     "test:sse": "node --import tsx scripts/test-sse.ts",
@@ -17,13 +18,19 @@
     "vercel:deploy": "vercel --prod --yes"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
-    "tsx": "4.21.0"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.38.1",
+    "tsx": "4.21.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/node": "22.20.1",
     "@vercel/node": "5.8.24",
-    "typescript": "5.9.3"
+    "miniflare": "^5.20261217.1",
+    "typescript": "5.9.3",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=20"

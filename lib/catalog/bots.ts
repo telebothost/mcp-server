@@ -181,11 +181,16 @@ export const botsTools = catalog({ group: "Bot Lifecycle", auth: "key" }, [
       const cleaned = base64.replace(/\s/g, "");
       if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) throw new Error("Invalid base64");
 
-      const bytes = Buffer.from(cleaned, "base64");
+      // Match the original decoder's tolerance for omitted padding and trailing sextets.
+      const unpadded = cleaned.replace(/=+$/, "");
+      const data = unpadded.length % 4 === 1 ? unpadded.slice(0, -1) : unpadded;
+      const bytes: Uint8Array<ArrayBuffer> = "fromBase64" in Uint8Array && typeof Uint8Array.fromBase64 === "function"
+        ? Uint8Array.fromBase64(data)
+        : Uint8Array.from(atob(data), char => char.charCodeAt(0));
       if (bytes.length === 0 || bytes.length > 6_000_000) throw new Error("Import ZIP is empty or too large");
 
       const form = new FormData();
-      form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/zip" }), safeZipName(a.filename));
+      form.append("file", new Blob([bytes], { type: "application/zip" }), safeZipName(a.filename));
       return json((await c.upload("/bot/import", form)).data);
     },
   },
