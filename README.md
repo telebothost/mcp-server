@@ -48,9 +48,13 @@ npx wrangler secret put MCP_API_KEY
 npx wrangler deploy
 ```
 
-Wrangler leaves domain management to the Cloudflare dashboard. The configuration
-disables workers.dev and preview URLs. When ready, attach `mcp.telebothost.com`
-to the `mcp-server` Worker and connect at `https://mcp.telebothost.com/mcp`.
+For testing, append `/mcp` to the workers.dev URL printed by the deployment,
+for example `https://mcp-server.<account-subdomain>.workers.dev/mcp`.
+Open the root URL in a browser for public setup instructions and a copyable
+endpoint. Opening `/mcp` without a Bearer token returns HTTP 401.
+Preview URLs stay disabled. Custom domains such as `mcp.telebothost.com`
+are managed in the Cloudflare dashboard.
+Set `workers_dev` to `false` and redeploy to remove the testing endpoint.
 
 Choose a long random Worker token. Send `Authorization: Bearer <MCP_API_KEY>` on **every**
 MCP request, including public tool calls. For account tools, use one of these options.

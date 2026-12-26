@@ -7,6 +7,7 @@ import { DEFAULT_BASE_URL, TbhClient } from "../lib/client.js";
 import { runTool } from "../lib/run-tool.js";
 import { allTools, instructions, toolCatalog } from "../lib/tools.js";
 import { SERVER_VERSION } from "../lib/version.js";
+import { home } from "./home.js";
 
 interface Env {
   MCP_API_KEY: string;
@@ -108,7 +109,11 @@ async function authorized(request: Request, expected: string): Promise<boolean> 
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname !== "/mcp") return new Response(null, { status: 404 });
+    const url = new URL(request.url);
+    if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
+      return home(url, request.method === "HEAD");
+    }
+    if (url.pathname !== "/mcp") return new Response(null, { status: 404 });
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
         "Access-Control-Allow-Origin": "*",
@@ -123,6 +128,12 @@ export default {
     const apiKey = supplied ?? env.TELEBOTHOST_API_KEY?.trim();
     if ((supplied !== null || apiKey) && !isApiKey(apiKey)) {
       return new Response("Invalid TeleBotHost API key", { status: 400 });
+    }
+    // agents checks Host automatically on workers.dev. Use the routed URL
+    // even when a proxy forwards a different Host header.
+    if (url.hostname.endsWith(".workers.dev") && request.headers.get("host") !== url.host) {
+      request = new Request(request);
+      request.headers.set("Host", url.host);
     }
     const handler = createMcpHandler(
       () => createServer(apiKey || undefined, env.TELEBOTHOST_API_BASE || DEFAULT_BASE_URL),

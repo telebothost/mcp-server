@@ -8,7 +8,7 @@ import { allTools, toolCatalog } from "../lib/tools.ts";
 
 const token = randomUUID();
 const key = "pub_" + Array.from({ length: 3 }, () => randomUUID()).join(".");
-const url = new URL("https://alternate.example/mcp");
+const url = new URL("https://mcp-server.test-account.workers.dev/mcp");
 const worker = new Miniflare({
   workers: [{
     config: {
@@ -48,6 +48,14 @@ const worker = new Miniflare({
 });
 const client = new Client({ name: "worker-smoke", version: "1" });
 try {
+  for (const origin of [url.origin, "https://mcp.telebothost.com"]) {
+    const page = await worker.dispatchFetch(origin + "/?ignored=123");
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes(origin + "/mcp"));
+    assert.ok(!html.includes(token) && !html.includes("ignored=123"));
+    assert.equal((await worker.dispatchFetch(origin + "/mcp")).status, 401);
+  }
   for (const authorization of ["", "Bearer wrong", "Basic " + token]) {
     const response = await worker.dispatchFetch(url, { method: "POST", headers: { authorization } });
     assert.equal(response.status, 401);
