@@ -11,13 +11,13 @@
 
 ## Cloudflare Worker
 
-Use **Streamable HTTP** at `https://mcp.telebothost.com/mcp`. Each request is independent.
+Use **Streamable HTTP** at `/mcp`. Each request is independent.
 The Worker serves the same 76 tools as the Node server. It also provides two read-only
 resources (`telebothost://mcp/connection` and `telebothost://mcp/tools`) and two
 prompts (`diagnose_bot` and `telegram_reference`). No Durable Objects are required.
 
-Use Node 24 for the Worker toolchain. Sign in to Wrangler with access to the
-`telebothost.com` zone, then run the following commands from the repository root.
+Use Node 24 for the Worker toolchain. Sign in to Wrangler and run the following
+commands from the repository root.
 
 ```sh
 npm ci
@@ -25,6 +25,10 @@ npm run test:worker
 npx wrangler secret put MCP_API_KEY
 npx wrangler deploy
 ```
+
+Wrangler leaves domain management to the Cloudflare dashboard. The configuration
+disables workers.dev and preview URLs. When ready, attach `mcp.telebothost.com`
+to the `mcp-server` Worker and connect at `https://mcp.telebothost.com/mcp`.
 
 Choose a long random Worker token. Send `Authorization: Bearer <MCP_API_KEY>` on **every**
 MCP request, including public tool calls. For account tools, use one of these options.

@@ -8,11 +8,5 @@
   ],
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [
-    {
-      "pattern": "mcp.telebothost.com",
-      "custom_domain": true
-    }
-  ],
   "minify": true
 }

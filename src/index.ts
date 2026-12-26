@@ -17,7 +17,7 @@ interface Env {
 const tools = allTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 const byName = new Map(allTools.map(tool => [tool.name, tool]));
 const guide = [
-  "Connect with Streamable HTTP at https://mcp.telebothost.com/mcp.",
+  "Connect with Streamable HTTP at /mcp on the configured Worker domain.",
   "Set Authorization to Bearer followed by the Worker access token on every request.",
   "For account tools, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
   "Keep credentials in client settings. Never paste them into prompts or tool arguments.",
