@@ -12,9 +12,31 @@
 ## Cloudflare Worker
 
 Use **Streamable HTTP** at `/mcp`. Each request is independent.
-The Worker serves the same 76 tools as the Node server. It also provides two read-only
-resources (`telebothost://mcp/connection` and `telebothost://mcp/tools`) and two
-prompts (`diagnose_bot` and `telegram_reference`). No Durable Objects are required.
+The Worker serves the same 76 tools as the Node server. No Durable Objects are required.
+The Worker offers three read-only resources (`telebothost://mcp/connection`,
+`telebothost://mcp/tools` and `telebothost://mcp/tbl`) and three prompts
+(`diagnose_bot`, `telegram_reference` and `learn_tbl`).
+
+### Learn TBL with an assistant
+
+Try the `learn_tbl` prompt with `topic` set to `need_reply`. In a tools-only client, try this request.
+
+> Search the official TBL docs for need_reply. Read the best page and show me
+> a /color command that asks a question before running its logic. Cite the
+> source and show the expected conversation. Leave my bot unchanged.
+
+The assistant can call `search_tbl_docs` with one topic, then `read_tbl_doc`
+with a returned path. When a page is truncated, pass `nextOffset` as `offset`
+with the same path. Use the Telegram tools to verify method parameters and
+the TBL docs to check how to call those methods inside a command.
+
+Tool discovery includes titles, account requirements and MCP read-only and
+destructive hints. These hints help clients request confirmation. They do
+not enforce permissions. JSON results up to 64,000 characters also include
+`structuredContent`. Objects retain their fields and arrays or scalars use
+`data`. Clients should fall back to text for larger results and ZIP downloads.
+
+### Deploy the Worker
 
 Use Node 24 for the Worker toolchain. Sign in to Wrangler and run the following
 commands from the repository root.

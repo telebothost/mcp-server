@@ -50,9 +50,9 @@ export const envsTools = catalog({ group: "Env Vars", auth: "key" }, [
       properties: {
         botid: { type: "string", description: "The numeric bot ID." },
         envid: { type: "string", description: "The env var ID." },
-        name: { type: "string" },
-        value: { type: "string" },
-        placeholder: { type: "string" },
+        name: { type: "string", description: "New environment variable name." },
+        value: { type: "string", description: "Replacement value. Omit to preserve the current value." },
+        placeholder: { type: "string", description: "Hint shown when the variable has no value." },
       },
       required: ["botid", "envid"],
     },

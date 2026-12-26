@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Miniflare } from "miniflare";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { allTools } from "../lib/tools.ts";
+import { allTools, toolCatalog } from "../lib/tools.ts";
 
 const token = randomUUID();
 const key = "pub_" + Array.from({ length: 3 }, () => randomUUID()).join(".");
@@ -25,6 +25,12 @@ const worker = new Miniflare({
       outboundService: {
         type: "fetcher",
         handler(request) {
+          if (new URL(request.url).hostname === "docs.telebothost.com") {
+            const path = new URL(request.url).pathname;
+            if (path === "/llms.txt") return new Response("## Bot helpers\n/bot-instance/\n/bot-instance/sending-messages/");
+            if (path !== "/bot-instance/sending-messages/") return new Response(null, { status: 404 });
+            return new Response('<article><pre><code>// comment\n<span>Bot</span>.<span>sendMessage</span>(&quot;a &amp; b&quot;);</code></pre>' + "x".repeat(12000) + "END</article>");
+          }
           if (new URL(request.url).hostname === "corefork.telegram.org") {
             return Response.json({ paths: { "/sendMessage": { post: { operationId: "sendMessage" } } } });
           }
@@ -57,17 +63,43 @@ try {
   });
   await client.connect(transport);
   assert.equal(transport.sessionId, undefined);
-  assert.deepEqual((await client.listTools()).tools,
-    allTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })));
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools, toolCatalog);
+  assert.equal(tools.length, allTools.length);
+  assert.match(client.getInstructions(), /search_tbl_docs/);
+  for (const tool of tools) {
+    assert.ok(tool.title && tool.description && tool.annotations);
+    const { required = [], properties } = tool.inputSchema;
+    for (const key of required) assert.ok(Object.hasOwn(properties, key), tool.name + "." + key);
+    for (const [key, schema] of Object.entries(properties)) {
+      assert.ok(schema.description && schema.type, tool.name + "." + key);
+    }
+  }
+  for (const name of ["start_broadcast", "reset_bot", "clear_bot_storage", "delete_command", "update_command"]) {
+    const hints = tools.find(t => t.name === name).annotations;
+    assert.equal(hints.readOnlyHint, false);
+    assert.equal(hints.destructiveHint, true);
+  }
   const large = await client.callTool({ name: "import_bot", arguments: { base64: "A".repeat(4 * 1024 * 1024) } });
   assert.match(large.content[0].text, /X-Tbh-Api-Key/);
   const { resources } = await client.listResources();
-  assert.equal(resources.length, 2);
+  assert.equal(resources.length, 3);
   for (const { uri } of resources) assert.ok((await client.readResource({ uri })).contents[0].text);
-  assert.equal((await client.listPrompts()).prompts.length, 2);
+  assert.equal((await client.listPrompts()).prompts.length, 3);
   await client.getPrompt({ name: "diagnose_bot", arguments: { botid: "123" } });
   await client.getPrompt({ name: "telegram_reference", arguments: { name: "sendMessage" } });
   assert.equal((await client.callTool({ name: "list_bots" })).isError, true);
+  const lesson = await client.getPrompt({ name: "learn_tbl", arguments: { topic: "need_reply" } });
+  assert.match(lesson.messages[0].content.text, /need_reply/);
+  const search = await client.callTool({ name: "search_tbl_docs", arguments: { query: "Bot.sendMessage" } });
+  const path = search.structuredContent.results[0].path;
+  assert.equal(path, "/bot-instance/sending-messages/");
+  const read = offset => client.callTool({ name: "read_tbl_doc", arguments: { path, offset } });
+  const first = (await read(0)).structuredContent;
+  assert.ok(first.text.includes('// comment\nBot.sendMessage("a & b");'));
+  assert.equal(first.nextOffset, 12000);
+  assert.ok((await read(first.nextOffset)).structuredContent.text.endsWith("END"));
+  assert.equal((await read(-1)).isError, true);
   const status = await client.callTool({ name: "get_status" });
   assert.deepEqual(JSON.parse(status.content[0].text), { healthy: true });
   const docs = await client.callTool({ name: "read_telegram_doc", arguments: { name: "sendMessage" } });

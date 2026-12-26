@@ -7,7 +7,14 @@ import type { ToolDef, ToolResult } from "../types.js";
 import { SERVER_VERSION } from "../version.js";
 
 export function json(data: unknown): ToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+  const text = JSON.stringify(data, null, 2) ?? "null";
+  const result: ToolResult = { content: [{ type: "text", text }] };
+  // Keep the original text for older clients. Avoid duplicating large responses.
+  if (text.length <= 64_000) {
+    result.structuredContent = data && typeof data === "object" && !Array.isArray(data)
+      ? data : { data: data ?? null };
+  }
+  return result;
 }
 
 // Older Node runtimes lack the native Uint8Array base64 methods.
@@ -76,10 +83,6 @@ export function safeZipName(name: unknown): string {
   const base = name.split(/[/\\]/).pop() ?? "";
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.zip$/i.test(base) || base.includes("..")) return "bot-import.zip";
   return base;
-}
-
-export function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 export function snippets(text: string, query: string, count = 5): string[] {

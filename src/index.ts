@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isApiKey } from "../lib/api-key.js";
 import { DEFAULT_BASE_URL, TbhClient } from "../lib/client.js";
 import { runTool } from "../lib/run-tool.js";
-import { allTools } from "../lib/tools.js";
+import { allTools, instructions, toolCatalog } from "../lib/tools.js";
 import { SERVER_VERSION } from "../lib/version.js";
 
 interface Env {
@@ -14,24 +14,38 @@ interface Env {
   TELEBOTHOST_API_BASE?: string;
 }
 
-const tools = allTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+const tblGuide = [
+  "# Writing a TBL command",
+  "TBL runs JavaScript in the TeleBotHost command runtime. Verify available globals and helpers in the live docs.",
+  "Read /start-here/how-tbl-runs/ and /start-here/write-your-first-command/ with read_tbl_doc.",
+  "Use the command name as the trigger, answer for a static response, and code for the Logic field.",
+  "For a fixed greeting, set name to /hello and answer to Hello! Leave code empty to avoid a second reply.",
+  "For a two-step interaction, see /getting-started-with-tbl/handle-need-reply/. The following draft waits for a reply before running code.",
+  JSON.stringify({
+    name: "/color", answer: "Which color do you prefer?", need_reply: true,
+    code: 'const color = String(message).trim().slice(0, 40);\nBot.sendMessage(color ? "You chose " + color : "No color entered.");',
+  }, null, 2),
+  "Test /color followed by blue. Expect the question first and You chose blue only after the reply.",
+  "Use search_tbl_docs for one helper at a time. Read the matching page and cite its URL. Follow nextOffset if truncated.",
+  "These examples are drafts. To apply one, resolve botid with list_bots and check list_commands. Use get_command before updating existing logic.",
+].join("\n\n");
 const byName = new Map(allTools.map(tool => [tool.name, tool]));
 const guide = [
   "Connect with Streamable HTTP at /mcp on the configured Worker domain.",
   "Set Authorization to Bearer followed by the Worker access token on every request.",
   "For account tools, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
-  "Keep credentials in client settings. Never paste them into prompts or tool arguments.",
+  "Keep MCP and TeleBotHost account keys in client settings. Never paste them into prompts or tool arguments.",
   "Use a read-only pub_ key for inspection. Confirm the target and impact before writes.",
 ].join("\n");
 
 function createServer(apiKey: string | undefined, baseUrl: string) {
   const server = new McpServer(
     { name: "telebothost-mcp", version: SERVER_VERSION },
-    { capabilities: { tools: { listChanged: false } } },
+    { instructions, capabilities: { tools: { listChanged: false } } },
   );
   // Serve the original JSON Schemas directly. The catalog owns argument checks
   // and confirmation rules, including arguments that must not be coerced.
-  server.server.setRequestHandler("tools/list", () => ({ tools }));
+  server.server.setRequestHandler("tools/list", () => ({ tools: toolCatalog }));
   server.server.setRequestHandler("tools/call", async ({ params }) => {
     const tool = byName.get(params.name);
     if (!tool) throw new ProtocolError(INVALID_PARAMS, "Unknown tool: " + params.name);
@@ -47,12 +61,24 @@ function createServer(apiKey: string | undefined, baseUrl: string) {
 
   for (const [name, mimeType, read] of [
     ["connection", "text/plain", () => guide],
-    ["tools", "application/json", () => JSON.stringify(tools)],
+    ["tools", "application/json", () => JSON.stringify(toolCatalog)],
+    ["tbl", "text/plain", () => tblGuide],
   ] as const) {
     server.registerResource(name, "telebothost://mcp/" + name, { mimeType }, uri => ({
       contents: [{ uri: uri.href, mimeType, text: read() }],
     }));
   }
+  server.registerPrompt("learn_tbl", {
+    description: "Learn a TBL topic from official docs and draft a command with a test case.",
+    argsSchema: { topic: z.string().trim().min(1).max(120).describe("One TBL topic, e.g. need_reply or Bot.sendMessage") },
+  }, ({ topic }) => ({
+    messages: [{ role: "user", content: { type: "text", text: [
+      "Teach me this TBL topic: " + JSON.stringify(topic),
+      "Use search_tbl_docs and read_tbl_doc. Check the live documentation before choosing method names and cite the page URLs. Explain any gaps.",
+      "Show a minimal command with separate name, answer, code and relevant settings. Walk through the expected Telegram conversation and one edge case. Do not modify a bot.",
+      tblGuide,
+    ].join("\n\n") } }],
+  }));
   server.registerPrompt("diagnose_bot", {
     description: "Investigate bot errors without changing the bot.",
     argsSchema: { botid: z.string().regex(/^\d+$/).describe("Numeric bot ID") },

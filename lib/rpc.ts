@@ -17,7 +17,7 @@ import {
   requestHost,
   type HeaderBag,
 } from "./guard.js";
-import { allTools } from "./tools.js";
+import { allTools, instructions, toolCatalog } from "./tools.js";
 import { runTool } from "./run-tool.js";
 import { loadTelegramSpec } from "./telegram-spec.js";
 import { SERVER_VERSION } from "./version.js";
@@ -177,19 +177,14 @@ export async function dispatchRpc(msg: unknown, apiKey: string | undefined): Pro
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
+      instructions,
     });
   }
 
   if (method === "ping") return rpcResult(id, {});
 
   if (method === "tools/list") {
-    return rpcResult(id, {
-      tools: allTools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-      })),
-    });
+    return rpcResult(id, { tools: toolCatalog });
   }
 
   if (method === "tools/call") {

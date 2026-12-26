@@ -17,6 +17,7 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
           description: "Message body sent to each subscriber.",
         },
         filters: {
+          description: "Restrict recipients. Review the audience and message before confirming.",
           type: "object",
           properties: {
             chatType: {
@@ -59,7 +60,7 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
     inputSchema: {
       type: "object",
       properties: {
-        botid: { type: "string" },
+        botid: { type: "string", description: "Bot ID from list_bots, as a string." },
         broadcastId: { type: "string", description: "The broadcast job ID." },
       },
       required: ["botid", "broadcastId"],
@@ -75,8 +76,8 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
     inputSchema: {
       type: "object",
       properties: {
-        botid: { type: "string" },
-        broadcastId: { type: "string" },
+        botid: { type: "string", description: "Bot ID from list_bots, as a string." },
+        broadcastId: { type: "string", description: "Job ID returned by start_broadcast or list_broadcasts." },
       },
       required: ["botid", "broadcastId"],
     },
@@ -89,11 +90,11 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
     inputSchema: {
       type: "object",
       properties: {
-        botid: { type: "string" },
-        broadcastId: { type: "string" },
+        botid: { type: "string", description: "Bot ID from list_bots, as a string." },
+        broadcastId: { type: "string", description: "Job ID returned by start_broadcast or list_broadcasts." },
         body: {
           type: "object",
-          properties: { text: { type: "string" } },
+          properties: { text: { type: "string", description: "Replacement message text." } },
           description: "Updated message body.",
         },
       },
@@ -114,8 +115,8 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
     inputSchema: {
       type: "object",
       properties: {
-        botid: { type: "string" },
-        broadcastId: { type: "string" },
+        botid: { type: "string", description: "Bot ID from list_bots, as a string." },
+        broadcastId: { type: "string", description: "Job ID returned by start_broadcast or list_broadcasts." },
       },
       required: ["botid", "broadcastId"],
     },
@@ -130,7 +131,7 @@ export const broadcastsTools = catalog({ group: "Broadcasts", auth: "key" }, [
     inputSchema: {
       type: "object",
       properties: {
-        botid: { type: "string" },
+        botid: { type: "string", description: "Bot ID from list_bots, as a string." },
         status: {
           type: "string",
           description: "Comma-separated statuses: pending,processing,completed,failed,stopped",

@@ -11,7 +11,7 @@ export const storeTools = catalog({ group: "Community Store", auth: "key" }, [
       properties: {
         category: { type: "string", description: "Filter by store category." },
         search: { type: "string", description: "Search name, description, username, or tags (2-64 chars)." },
-        page: { type: "string", default: "1" },
+        page: { type: "string", description: "Page number as a string.", default: "1" },
         limit: { type: "string", description: "Results per page (default 20, max 50)." },
       },
     },

@@ -44,14 +44,14 @@ export const storageTools = catalog({ group: "Bot Storage", auth: "key" }, [
   {
     name: "migrate_bot_storage",
     description:
-      "Migrate sync Bot.setProp data to async db.xx storage. Supports dry-run preview. Options: scope (bot|user|both), dryRun, overwrite, deleteSource.",
+      "Migrate sync Bot.setProp data to async db.xx storage. Start with dryRun=true to preview. Confirm before migrating, overwriting or deleting source data.",
     inputSchema: {
       type: "object",
       properties: {
         botid: { type: "string", description: "The numeric bot ID." },
-        scope: { type: "string", enum: ["bot", "user", "both"], default: "both" },
+        scope: { type: "string", description: "Migrate bot properties, user properties, or both.", enum: ["bot", "user", "both"], default: "both" },
         dryRun: { type: "boolean", default: false, description: "Preview without making changes." },
-        overwrite: { type: "boolean", default: false },
+        overwrite: { type: "boolean", description: "Replace existing destination values when keys conflict.", default: false },
         deleteSource: { type: "boolean", default: false, description: "Delete source data after migration." },
       },
       required: ["botid"],

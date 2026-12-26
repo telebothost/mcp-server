@@ -1,6 +1,7 @@
 import type { ToolDef } from "../types.js";
 import { fetchTelegramSpec, telegramFields, TG_DOCS_URL, TG_SPEC_URL, type TgEntry } from "../telegram.js";
-import { catalog, fetchDocs, json, resultLimit, searchQuery, snippets, stripHtml } from "./kit.js";
+import { decodeHTML } from "entities";
+import { catalog, fetchDocs, json, resultLimit, searchQuery, snippets } from "./kit.js";
 
 const DOCS_ORIGIN = "https://docs.telebothost.com";
 const DOCS_INDEX = `${DOCS_ORIGIN}/llms.txt`;
@@ -57,16 +58,40 @@ function articleText(html: string): string {
   const start = html.search(/<article\b/i);
   const slice = start >= 0 ? html.slice(start) : html;
   const end = slice.search(/<\/article>/i);
-  return stripHtml(end >= 0 ? slice.slice(0, end) : slice);
+  const article = end >= 0 ? slice.slice(0, end) : slice;
+  // Highlighted JS wraps tokens in spans. Inserting spaces between them
+  // changes strings and operators, and collapsing newlines breaks // comments.
+  return decodeHTML(article
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<pre\b[^>]*>/gi, "\n~~~\n")
+    .replace(/<\/pre>/gi, "\n~~~\n")
+    .replace(/<br\b[^>]*>|<\/(?:p|li|tr|h[1-6]|div)>/gi, "\n")
+    .replace(/<\/(?:td|th)>/gi, "\t")
+    .replace(/<[^>]+>/g, "")).trim();
 }
 
-async function readDocPage(path: string): Promise<{ url: string; text: string; truncated: boolean }> {
+async function readDocPage(path: string, offset = 0) {
   const url = `${DOCS_ORIGIN}${path}`;
   const doc = await fetchDocs(url, "text/html");
   if (!doc.ok) throw new Error(`Failed to fetch ${url}: ${doc.status}`);
   const text = articleText(doc.text);
-  return { url, text: text.slice(0, PAGE_TEXT_MAX), truncated: text.length > PAGE_TEXT_MAX };
+  const next = offset + PAGE_TEXT_MAX;
+  return { url, text: text.slice(offset, next), truncated: text.length > next,
+    nextOffset: text.length > next ? next : undefined };
 }
+
+// Rank known helper names against the live index, never fetch an unlisted path.
+const topics = new Map([
+  ["tbl", "/learning-tbl/"], ["learntbl", "/learning-tbl/"],
+  ["firstcommand", "/start-here/write-your-first-command/"],
+  ["botsendmessage", "/bot-instance/sending-messages/"],
+  ["apisendmessage", "/api-instance/sending-messages/"],
+  ["botruncommand", "/bot-instance/running-commands/"],
+  ["needreply", "/getting-started-with-tbl/handle-need-reply/"],
+  ["inlinekeyboard", "/api-instance/inline-keyboards/"],
+  ["httpget", "/http-instance/making-requests/"], ["httppost", "/http-instance/making-requests/"],
+  ["storage", "/db-instance/"], ["dbuser", "/db-instance/user/"], ["dbbot", "/db-instance/bot/"],
+]);
 
 function scoreDocPage(page: DocPage, query: string): number {
   const tokens = query.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length >= 2);
@@ -75,6 +100,7 @@ function scoreDocPage(page: DocPage, query: string): number {
   const segments = path.split("/").filter(Boolean);
   let score = 0;
   const compact = query.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if (topics.get(compact) === path) score += 100;
   if (compact.length >= 3 && path.replace(/[^a-z0-9]+/g, "").includes(compact)) score += 8;
   if (section.includes(query.toLowerCase())) score += 6;
   for (const token of tokens) {
@@ -111,8 +137,8 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Keyword or phrase to search (e.g. 'broadcast', 'clone bot', 'env var')." },
-        limit: { type: "number", description: "Max results to return (default 10).", default: 10 },
+        query: { type: "string", minLength: 1, maxLength: 120, description: "Keyword or phrase to search (e.g. 'broadcast', 'clone bot', 'env var')." },
+        limit: { type: "integer", minimum: 1, maximum: 20, description: "Max results to return (default 10).", default: 10 },
       },
       required: ["query"],
     },
@@ -172,12 +198,12 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
   {
     name: "search_tbl_docs",
     description:
-      "Search the official TeleBotHost docs at https://docs.telebothost.com (TBL language, globals, Bot, Api, storage, HTTP, webhooks, webapps, modules, and Libs). Uses the docs path index, then reads the best matching pages. Use read_tbl_doc with a returned path when you need the full page.",
+      "Learn TBL or look up a helper before writing bot code. Search the official TeleBotHost index for one topic such as need_reply or Bot.sendMessage. Returns ranked paths and excerpts. Pass a path to read_tbl_doc for syntax and examples.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Topic or keyword (e.g. 'user', 'HTTP.post', 'need_reply', 'modules.lodash', 'inline keyboard')." },
-        limit: { type: "number", description: "Max pages to return (default 5).", default: 5 },
+        query: { type: "string", minLength: 1, maxLength: 120, description: "Topic or keyword (e.g. 'user', 'HTTP.post', 'need_reply', 'modules.lodash', 'inline keyboard')." },
+        limit: { type: "integer", minimum: 1, maximum: 8, description: "Max pages to return (default 5).", default: 5 },
       },
       required: ["query"],
     },
@@ -225,25 +251,29 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
   {
     name: "read_tbl_doc",
     description:
-      "Read one page from the official TeleBotHost docs (https://docs.telebothost.com). Pass a path returned by search_tbl_docs, such as /globals/user/ or /bot-instance/sending-messages/. Only paths listed in the docs index can be read.",
+      "Read official TBL documentation with code examples. Start at /start-here/how-tbl-runs/ or use a path from search_tbl_docs. If truncated, repeat with offset set to nextOffset.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Docs path, e.g. /globals/user/." },
+        offset: { type: "integer", minimum: 0, default: 0, description: "Use the previous result's nextOffset to continue the same page." },
       },
       required: ["path"],
     },
     handler: async (a, _c) => {
       const path = normalizeDocPath(a.path);
+      const offset = a.offset ?? 0;
+      if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid offset");
       const pages = await loadDocIndex();
       const page = pages.find((item) => item.path === path);
       if (!page) throw new Error(`Unknown docs path. Search with search_tbl_docs first. Index: ${DOCS_INDEX}`);
-      const body = await readDocPage(path);
+      const body = await readDocPage(path, offset);
       return json({
         path,
         url: body.url,
         section: page.section,
         truncated: body.truncated,
+        nextOffset: body.nextOffset,
         text: body.text,
       });
     },
@@ -255,8 +285,8 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Method, object, or topic (e.g. 'sendMessage', 'InlineKeyboardButton', 'chat_id'). Matching is case-insensitive." },
-        limit: { type: "number", description: "Max sections to return (default 3).", default: 3 },
+        query: { type: "string", minLength: 1, maxLength: 120, description: "Method, object, or topic (e.g. 'sendMessage', 'InlineKeyboardButton', 'chat_id'). Matching is case-insensitive." },
+        limit: { type: "integer", minimum: 1, maximum: 5, description: "Max sections to return (default 3).", default: 3 },
       },
       required: ["query"],
     },
@@ -290,7 +320,7 @@ export const docsSearchTools = catalog({ group: "Docs Search", auth: "public" },
   {
     name: "read_telegram_doc",
     description:
-      "Read one method or type from the shared local Telegram Bot API spec. Returns that section only. Pass a name from search_telegram_docs, such as sendMessage or Message.",
+      "Read one method or type from the Telegram Bot API specification. Returns that section only. Pass a name from search_telegram_docs, such as sendMessage or Message.",
     inputSchema: {
       type: "object",
       properties: {

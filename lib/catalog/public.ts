@@ -68,7 +68,7 @@ export const publicTools = catalog({ group: "Public Discovery", auth: "public" }
     inputSchema: {
       type: "object",
       properties: {
-        username: { type: "string" },
+        username: { type: "string", description: "Public username of the bot owner." },
         botUsername: { type: "string", description: "Telegram bot username without @." },
       },
       required: ["username", "botUsername"],
@@ -89,8 +89,8 @@ export const publicTools = catalog({ group: "Public Discovery", auth: "public" }
     inputSchema: {
       type: "object",
       properties: {
-        page: { type: "string" },
-        limit: { type: "string" },
+        page: { type: "string", description: "Page number as a string, e.g. 1." },
+        limit: { type: "string", description: "Results per page as a string." },
         search: { type: "string", description: "Search term for template name or description." },
       },
     },
@@ -127,9 +127,9 @@ export const publicTools = catalog({ group: "Public Discovery", auth: "public" }
     inputSchema: {
       type: "object",
       properties: {
-        category: { type: "string" },
+        category: { type: "string", description: "Store category to filter by." },
         search: { type: "string", description: "Search name, description, username, or tags (2-64 chars)." },
-        page: { type: "string" },
+        page: { type: "string", description: "Page number as a string, e.g. 1." },
         limit: { type: "string", description: "Max 50." },
       },
     },
