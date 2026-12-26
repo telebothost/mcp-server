@@ -94,6 +94,8 @@ async function oauthTest() {
   assert.equal(new URL(cancel.headers.get("location")).searchParams.get("error"), "access_denied");
   assert.doesNotMatch(html, /checkbox|name="scope"/);
   assert.match(html, /Allow full access/);
+  // Enter in the key field activates the first submit button.
+  assert.ok(html.indexOf('value="approve-full"') < html.indexOf('value="deny"'));
   const consent = new URLSearchParams({ handle, decision: "approve-full", key });
   const publicKeyConsent = new URLSearchParams(consent);
   publicKeyConsent.set("key", key.replace("sk_", "pub_"));

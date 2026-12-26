@@ -1,33 +1,42 @@
 import type { ConsentDescription } from "@cloudflare/workers-oauth-provider";
-import { layout, icon } from "./ui.js";
+import { layout, disclosure } from "./ui.js";
 
 function escape(value: string) {
   return value.replace(/[&<>"']/g, char => "&#" + char.charCodeAt(0) + ";");
 }
 
 export function consentPage(client: ConsentDescription, handle: string) {
-  const intro = `<h1>Connect to<br><bdi>${escape(client.clientName)}</bdi>?</h1>
-  <p>${client.clientDomain ? `Client domain <strong>${escape(client.clientDomain)}</strong>.` : "The app supplied this name. Check the destination before continuing."}</p>
-  <div class="identity"><small>Return destination</small>
-  <div class="destination">${icon("link")}<bdi>${escape(client.redirectHost)}</bdi></div>
-  ${client.redirectIsLoopback ? "<strong>Access will go to an app on this computer.</strong>" : ""}
-  <details><summary>${icon("down")} View full URL</summary><code dir="ltr">${escape(client.redirectUri)}</code></details></div>
-  <div class="notice">${icon("lock")}<span>Your key is stored encrypted. The app receives an OAuth token with full MCP access.</span></div>`;
-  return layout("Authorize access", intro, `<form action="/authorize" method="post">
+  // Allow comes first in the markup: Enter in the key field uses the first submit button.
+  return layout("Authorize access", "ask", `<h1>Give <bdi>${escape(client.clientName)}</bdi> full access to your bots?</h1>
+  <p>Only continue if you started this connection and trust the app.</p>`, `
+  <div class="group"><div><h2>Where access goes</h2><dl>
+    <div><dt>App domain</dt><dd>${client.clientDomain ? `<bdi>${escape(client.clientDomain)}</bdi>` : "Not provided. The app chose its own name."}</dd></div>
+    <div><dt>Returns to</dt><dd><bdi>${escape(client.redirectHost)}</bdi></dd></div></dl>
+    ${client.redirectIsLoopback ? "<p><strong>Access will go to an app on this computer.</strong></p>" : ""}
+    ${disclosure("Full return URL", `<code dir="ltr">${escape(client.redirectUri)}</code>`)}</div>
+  <div><h2>It can manage bots and data</h2>
+    <p>Read logs and storage, change code, send broadcasts, transfer or delete bots.</p></div>
+  <div><h2>It can read secrets</h2>
+    <p>View environment variables and download bot exports that may contain credentials.</p></div>
+  <div><h2>It stays connected</h2>
+    <p>The app can refresh its access for up to 30 days.</p></div></div>
+  <form action="/authorize" method="post">
     <input type="hidden" name="handle" value="${escape(handle)}">
-    <h2>Full access to your bots</h2>
-    <p>Only connect an app you trust. It can use every MCP tool available to your secret key.</p>
-    <div class="row">${icon("bot")}<span><strong>Manage bots and data</strong>
-      <small>Read logs and storage, change code, send broadcasts, transfer or delete bots.</small></span></div>
-    <div class="row">${icon("key")}<span><strong>Read secrets</strong>
-      <small>View environment variables and download bot exports that may contain credentials.</small></span></div>
-    <div class="row">${icon("link")}<span><strong>Stay connected</strong>
-      <small>The app can refresh access for up to 30 days.</small></span></div>
-    <label for="key" class="keylabel">TeleBotHost secret API key</label>
-    <div class="field">${icon("key")}<input type="password" name="key" id="key" aria-describedby="hint" required
-      pattern="sk_.+" title="Enter a TeleBotHost secret key starting with sk_" maxlength="200" autocomplete="off" placeholder="sk_…"></div>
-    <small id="hint">Use your account’s <code>sk_</code> key. Never enter the Worker administrator token.</small>
-    <div class="actions"><button class="btn" name="decision" value="deny" formnovalidate>Deny</button>
-    <button class="btn primary" name="decision" value="approve-full">Allow full access ${icon("arrow")}</button></div>
+    <label for="key">Your TeleBotHost secret key</label>
+    <input type="password" name="key" id="key" aria-describedby="hint" required
+      pattern="\\s*sk_.+" title="Enter a TeleBotHost secret key starting with sk_" maxlength="200" autocomplete="off" spellcheck="false" placeholder="sk_…">
+    <p class="note" id="hint">Use your account key, not the Worker administrator token. It is stored encrypted, and the app receives an access token instead of the key.</p>
+    <div class="actions"><button class="primary" name="decision" value="approve-full">Allow full access</button>
+    <button class="plain" name="decision" value="deny" formnovalidate>Deny</button></div>
   </form>`);
+}
+
+export function errorPage(status: number, title: string, message: string) {
+  return new Response(layout(title, "failed", `<h1>${title}</h1><p>${message}</p>`), { status, headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+  } });
 }

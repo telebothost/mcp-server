@@ -56,7 +56,7 @@ Preview URLs stay disabled. Custom domains such as `mcp.telebothost.com`
 are managed in the Cloudflare dashboard.
 Set `workers_dev` to `false` and redeploy to remove the testing endpoint.
 
-### Connect ChatGPT with OAuth
+### Connect any AI app with OAuth
 
 Use `https://mcp.telebothost.com/mcp` with OAuth and automatic client
 registration. Reconnect clients previously configured for anonymous access.

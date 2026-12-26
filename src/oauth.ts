@@ -1,6 +1,6 @@
 import OAuthProvider, { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { KVNamespace } from "@cloudflare/workers-types";
-import { consentPage } from "./consent.js";
+import { consentPage, errorPage } from "./consent.js";
 import { isSecretKey } from "../lib/api-key.js";
 import { DEFAULT_BASE_URL, TbhClient } from "../lib/client.js";
 import { allTools, toolCatalog } from "../lib/tools.js";
@@ -40,7 +40,7 @@ async function authorize(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET") {
     const auth = await oauth.parseAuthRequest(request);
     if (!auth.codeChallenge || auth.codeChallengeMethod !== "S256") {
-      return new Response("S256 PKCE is required.", { status: 400 });
+      return errorPage(400, "This app can’t connect", "It did not send the required S256 PKCE challenge. Update the app or contact its developer.");
     }
     const client = await oauth.describeConsent(auth);
     const { handle, headers } = await oauth.beginConsent(auth);
@@ -64,7 +64,7 @@ async function authorize(request: Request, env: Env): Promise<Response> {
   }
   const key = String(form.get("key")).trim();
   if (!isSecretKey(key)) {
-    return new Response("Use a TeleBotHost secret key starting with sk_. Go back and try again.", { status: 400 });
+    return errorPage(400, "That is not a secret key", "TeleBotHost secret keys start with sk_. Go back and enter yours.");
   }
   const approved = await oauth.approveConsent(request, handle, { scope: [...scopes] });
   let userId: string;
@@ -74,7 +74,7 @@ async function authorize(request: Request, env: Env): Promise<Response> {
     if (!data.success || !data.user?.id || typeof data.user.id !== "string") throw new Error();
     userId = data.user.id;
   } catch {
-    return new Response("Could not verify your TeleBotHost account. Restart the connection and check your key.", { status: 401 });
+    return errorPage(401, "We couldn’t verify your account", "Check your secret key, then return to the app and start the connection again.");
   }
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved.request, userId, scope: approved.request.scope,
@@ -105,9 +105,9 @@ export function oauthProvider(origin: string, mcp: McpHandler) {
         } catch (error) {
           if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
           if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
-            return new Response("Invalid or expired authorization request. Restart the connection.", { status: 400 });
+            return errorPage(400, "This request is invalid or expired", "Return to the app and start the connection again.");
           }
-          return new Response("Authorization is temporarily unavailable.", { status: 503 });
+          return errorPage(503, "Authorization is unavailable", "Wait a moment, then return to the app and start the connection again.");
         }
       },
     },
