@@ -1,7 +1,7 @@
 import { toolCatalog } from "../lib/tools.js";
 import { SERVER_VERSION } from "../lib/version.js";
 
-export function home(url: URL, head: boolean): Response {
+export function home(url: URL, head: boolean, oauth: boolean): Response {
   const endpoint = new URL("/mcp", url).href.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   return new Response(head ? null : `<!doctype html>
 <html lang="en">
@@ -35,6 +35,11 @@ footer{border-top:1px solid #d8e0eb;padding-top:20px;flex-wrap:wrap}a{color:#164
 <div class="row"><code id="endpoint">${endpoint}</code><button type="button" aria-live="polite">Copy</button></div>
 <ol>
 <li>Add a remote MCP server in your client and paste the URL above.</li>
+${oauth ? `<li>For ChatGPT, select OAuth and connect. Check the destination on the consent page, select permissions and enter your TeleBotHost account key there. A <code>pub_</code> key supports read access.</li>
+<li>Ask for <code>get_status</code> first. To list bots, grant <code>bots:read</code>.</li>` : ""}
+</ol>
+<h2>Manual Bearer clients</h2>
+<ol>
 <li>Choose Bearer authentication and enter the Worker’s <code>MCP_API_KEY</code> in the secure token field. If your client accepts custom headers, use <code>Authorization: Bearer &lt;token&gt;</code>.</li>
 <li>Connect and ask your assistant to run <code>get_status</code>. Account tools also need <code>X-Tbh-Api-Key</code> unless the Worker has a shared TeleBotHost key.</li>
 </ol>

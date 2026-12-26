@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Miniflare } from "miniflare";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -14,12 +14,16 @@ const worker = new Miniflare({
     config: {
       name: "worker-test",
       compatibilityDate: "2026-12-01",
-      compatibilityFlags: ["nodejs_compat"],
+      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
       manifest: {
         mainModule: "index.js",
         modules: { "index.js": { type: "esm", contents: readFileSync(".wrangler/test-bundle/index.js", "utf8") } },
       },
-      env: { MCP_API_KEY: { type: "text", value: token } },
+      env: {
+        MCP_API_KEY: { type: "text", value: token },
+        OAUTH_ORIGIN: { type: "text", value: "https://mcp.telebothost.com" },
+        OAUTH_KV: { type: "kv" },
+      },
     },
     dev: {
       outboundService: {
@@ -34,6 +38,10 @@ const worker = new Miniflare({
           if (new URL(request.url).hostname === "corefork.telegram.org") {
             return Response.json({ paths: { "/sendMessage": { post: { operationId: "sendMessage" } } } });
           }
+          if (new URL(request.url).pathname === "/api/v1/user/me") {
+            assert.equal(request.headers.get("authorization"), "Bearer " + key);
+            return Response.json({ success: true, user: { id: "test-user" } });
+          }
           if (new URL(request.url).pathname === "/api/v1/bot") {
             assert.equal(request.headers.get("authorization"), "Bearer " + key);
             return Response.json({ bots: [] });
@@ -47,7 +55,90 @@ const worker = new Miniflare({
   }],
 });
 const client = new Client({ name: "worker-smoke", version: "1" });
+async function oauthTest() {
+  const origin = "https://mcp.telebothost.com";
+  const resource = origin + "/mcp";
+  const fetchLocal = (url, init) => worker.dispatchFetch(url, { ...init, redirect: "manual" });
+  const challenge = await fetchLocal(resource);
+  assert.match(challenge.headers.get("www-authenticate"), /resource_metadata=/);
+  const meta = await (await fetchLocal(origin + "/.well-known/oauth-protected-resource/mcp")).json();
+  assert.equal(meta.resource, resource);
+  const issuer = await (await fetchLocal(origin + "/.well-known/oauth-authorization-server")).json();
+  assert.equal(issuer.issuer, origin);
+  const redirect_uri = "https://client.example/callback";
+  const registration = await fetchLocal(issuer.registration_endpoint, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_name: "<Test>", redirect_uris: [redirect_uri], token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"] }),
+  });
+  assert.equal(registration.status, 201);
+  const { client_id } = await registration.json();
+  const verifier = randomBytes(32).toString("base64url");
+  const params = new URLSearchParams({
+    response_type: "code", client_id, redirect_uri, resource, state: "test-state",
+    scope: "docs:read bots:read offline_access", code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+  });
+  const page = await fetchLocal(issuer.authorization_endpoint + "?" + params);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(!html.includes("<Test>") && html.includes("client.example"));
+  const handle = html.match(/name="handle" value="([^"]+)"/)[1];
+  const cookie = page.headers.get("set-cookie").split(";")[0];
+  const cancelPage = await fetchLocal(issuer.authorization_endpoint + "?" + params);
+  const cancelHandle = (await cancelPage.text()).match(/name="handle" value="([^"]+)"/)[1];
+  const cancel = await fetchLocal(issuer.authorization_endpoint, {
+    method: "POST", headers: { origin, cookie: cancelPage.headers.get("set-cookie").split(";")[0] },
+    body: new URLSearchParams({ handle: cancelHandle, decision: "deny" }),
+  });
+  assert.equal(new URL(cancel.headers.get("location")).searchParams.get("error"), "access_denied");
+  const consent = new URLSearchParams({ handle, decision: "approve", key });
+  consent.append("scope", "bots:read");
+  consent.append("scope", "offline_access");
+  const elevated = new URLSearchParams(consent);
+  elevated.append("scope", "bots:write");
+  assert.equal((await fetchLocal(issuer.authorization_endpoint, {
+    method: "POST", headers: { cookie, origin }, body: elevated,
+  })).status, 400);
+  const approve = await fetchLocal(issuer.authorization_endpoint, {
+    method: "POST", headers: { cookie, origin }, body: consent,
+  });
+  assert.equal(approve.status, 303, await approve.text());
+  const callback = new URL(approve.headers.get("location"));
+  assert.equal(callback.searchParams.get("state"), "test-state");
+  const exchange = (fields, endpoint = issuer.token_endpoint) => fetchLocal(endpoint, {
+    method: "POST", body: new URLSearchParams({ client_id, ...fields }),
+  });
+  const code = callback.searchParams.get("code");
+  const response = await exchange({ grant_type: "authorization_code", redirect_uri, resource, code, code_verifier: verifier });
+  assert.equal(response.status, 200);
+  const tokens = await response.json();
+  assert.ok(tokens.access_token && tokens.refresh_token && !JSON.stringify(tokens).includes(key));
+  const linked = new Client({ name: "oauth-test", version: "1" });
+  const transport = new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: "Bearer " + tokens.access_token, "X-Tbh-Api-Key": "invalid" } },
+    fetch: fetchLocal,
+  });
+  await linked.connect(transport);
+  const deletion = (await linked.listTools()).tools.find(tool => tool.name === "delete_bots");
+  assert.deepEqual(deletion._meta.securitySchemes[0].scopes, ["docs:read", "bots:delete"]);
+  assert.deepEqual((await linked.callTool({ name: "list_bots" })).structuredContent, { bots: [] });
+  const denied = await linked.callTool({ name: "delete_bots", arguments: { ids: [1] } });
+  assert.equal(denied.isError, true);
+  assert.match(denied._meta["mcp/www_authenticate"][0], /insufficient_scope/);
+  assert.match(denied.content[0].text, /bots:delete/);
+  await linked.close();
+  const refreshed = await exchange({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, resource });
+  assert.equal(refreshed.status, 200);
+  const next = await refreshed.json();
+  assert.ok(next.refresh_token && next.refresh_token !== tokens.refresh_token);
+  const revoke = await exchange({ token: next.refresh_token, token_type_hint: "refresh_token" }, issuer.revocation_endpoint);
+  assert.equal(revoke.status, 200);
+  assert.equal((await fetchLocal(resource, { headers: { Authorization: "Bearer " + next.access_token } })).status, 401);
+  console.log("OAuth discovery, consent, PKCE, permissions, refresh and revocation passed");
+}
 try {
+  await oauthTest();
   for (const origin of [url.origin, "https://mcp.telebothost.com"]) {
     const page = await worker.dispatchFetch(origin + "/?ignored=123");
     assert.equal(page.status, 200);

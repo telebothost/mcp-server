@@ -56,6 +56,40 @@ Preview URLs stay disabled. Custom domains such as `mcp.telebothost.com`
 are managed in the Cloudflare dashboard.
 Set `workers_dev` to `false` and redeploy to remove the testing endpoint.
 
+### Connect ChatGPT with OAuth
+
+Use `https://mcp.telebothost.com/mcp` with OAuth and automatic client
+registration. Reconnect clients previously configured for anonymous access.
+Check the destination on the consent page, then enter your TeleBotHost
+account key there. The Worker verifies it against `GET /api/v1/user/me`.
+This is account linking with a key, separate from your dashboard login.
+Never enter a key in chat or a URL.
+
+The public docs scope is included. Select `bots:read` for bot information,
+commands and logs. Prefer a read-only `pub_` key. The remaining options need
+an `sk_` key. `bots:secrets` includes environment values and exports,
+`bots:write` includes executable command edits, `broadcasts:write` allows
+mass messaging, and `bots:delete` includes transfers, resets and migrations.
+Give write access only to trusted clients. Code edits can affect private data.
+OAuth requests ignore the shared key and any supplied `X-Tbh-Api-Key`.
+
+OAuth uses the canonical `OAUTH_ORIGIN` only. The discovery endpoints are
+`/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-authorization-server`. Registration, PKCE, token exchange,
+refresh and revocation use Cloudflare's OAuth provider. Access tokens last one
+hour. Selecting `offline_access` enables rotating refresh tokens for up to 30 days.
+Use the advertised revocation endpoint to revoke the grant with its refresh
+token. Revoke the underlying account key in TeleBotHost if compromised.
+
+Wrangler provisions the `OAUTH_KV` namespace on deployment. The build token
+needs KV permissions. Reuse the same namespace across deployments to keep
+registrations and grants. The provider stores account keys as encrypted grant
+properties. KV operations have separate quotas and changes can take time to
+propagate. MCP itself uses no session storage. For local OAuth testing set
+`OAUTH_ORIGIN=http://localhost:8787` in `.dev.vars`.
+
+### Manual Bearer clients
+
 Choose a long random Worker token. Send `Authorization: Bearer <MCP_API_KEY>` on **every**
 MCP request, including public tool calls. For account tools, use one of these options.
 
@@ -64,10 +98,7 @@ MCP request, including public tool calls. For account tools, use one of these op
   a fallback. Everyone with the Worker token can use that account. Prefer a read-only
   `pub_` key unless writes are necessary.
 
-For Claude, ChatGPT, or another MCP harness, choose a remote HTTP connection and
-configure the bearer token in the client's secure settings. Clients that only offer
-OAuth or anonymous access need a trusted adapter that injects the header. This
-Worker does not implement OAuth. Never put credentials into the URL or chat.
+Choose a remote HTTP connection and configure the bearer token in the client's secure settings.
 Check discovery with `tools/list`, then try `get_status`. Resource and prompt
 support varies by client.
 

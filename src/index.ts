@@ -9,11 +9,8 @@ import { allTools, instructions, toolCatalog } from "../lib/tools.js";
 import { SERVER_VERSION } from "../lib/version.js";
 import { home } from "./home.js";
 
-interface Env {
-  MCP_API_KEY: string;
-  TELEBOTHOST_API_KEY?: string;
-  TELEBOTHOST_API_BASE?: string;
-}
+import { oauthProvider, oauthTools, toolScopes, type Env } from "./oauth.js";
+import type { ExecutionContext } from "@cloudflare/workers-types";
 
 const tblGuide = [
   "# Writing a TBL command",
@@ -33,23 +30,33 @@ const tblGuide = [
 const byName = new Map(allTools.map(tool => [tool.name, tool]));
 const guide = [
   "Connect with Streamable HTTP at /mcp on the configured Worker domain.",
-  "Set Authorization to Bearer followed by the Worker access token on every request.",
-  "For account tools, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
+  "For OAuth, connect your own account and select permissions on the TeleBotHost consent page.",
+  "For manual access, use the Worker Bearer token on every request.",
+  "For manual account access, send X-Tbh-Api-Key unless an account key is configured on the Worker.",
   "Keep MCP and TeleBotHost account keys in client settings. Never paste them into prompts or tool arguments.",
   "Use a read-only pub_ key for inspection. Confirm the target and impact before writes.",
 ].join("\n");
 
-function createServer(apiKey: string | undefined, baseUrl: string) {
+function createServer(apiKey: string | undefined, baseUrl: string, scopes?: string[], origin?: string) {
   const server = new McpServer(
     { name: "telebothost-mcp", version: SERVER_VERSION },
     { instructions, capabilities: { tools: { listChanged: false } } },
   );
   // Serve the original JSON Schemas directly. The catalog owns argument checks
   // and confirmation rules, including arguments that must not be coerced.
-  server.server.setRequestHandler("tools/list", () => ({ tools: toolCatalog }));
+  server.server.setRequestHandler("tools/list", () => ({ tools: scopes ? oauthTools : toolCatalog }));
   server.server.setRequestHandler("tools/call", async ({ params }) => {
     const tool = byName.get(params.name);
     if (!tool) throw new ProtocolError(INVALID_PARAMS, "Unknown tool: " + params.name);
+    const required = toolScopes.get(tool.name)!;
+    if (scopes && !required.every(scope => scopes.includes(scope))) {
+      const challenge = `Bearer error="insufficient_scope", error_description="Additional permissions required", scope="${required.join(" ")}", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
+      return {
+        isError: true,
+        content: [{ type: "text", text: "Reconnect and approve " + required.join(" ") + " to use this tool." }],
+        _meta: { "mcp/www_authenticate": [challenge] },
+      };
+    }
     if (tool.auth !== "public" && !apiKey) {
       return {
         isError: true,
@@ -99,7 +106,7 @@ function createServer(apiKey: string | undefined, baseUrl: string) {
   return server;
 }
 
-async function authorized(request: Request, expected: string): Promise<boolean> {
+async function authorized(request: Request, expected?: string): Promise<boolean> {
   const token = request.headers.get("Authorization")?.match(/^Bearer +([^\s,]+)$/i)?.[1];
   if (!token || !expected) return false;
   const digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -108,20 +115,24 @@ async function authorized(request: Request, expected: string): Promise<boolean> 
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
-      return home(url, request.method === "HEAD");
+      return home(url, request.method === "HEAD", url.origin === env.OAUTH_ORIGIN && !!env.OAUTH_KV);
     }
-    if (url.pathname !== "/mcp") return new Response(null, { status: 404 });
-    if (request.method === "OPTIONS") {
+
+    if (url.pathname === "/mcp" && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, X-Tbh-Api-Key, MCP-Protocol-Version, Mcp-Session-Id, Mcp-Method, Mcp-Name",
       } });
     }
-    if (!await authorized(request, env.MCP_API_KEY)) {
+    if (url.pathname !== "/mcp" || !await authorized(request, env.MCP_API_KEY)) {
+      if (url.origin === env.OAUTH_ORIGIN && env.OAUTH_KV) {
+        return oauthProvider(env.OAUTH_ORIGIN, serveMcp).fetch(request, env, ctx);
+      }
+      if (url.pathname !== "/mcp") return new Response(null, { status: 404 });
       return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
     }
     const supplied = request.headers.get("X-Tbh-Api-Key");
@@ -129,26 +140,31 @@ export default {
     if ((supplied !== null || apiKey) && !isApiKey(apiKey)) {
       return new Response("Invalid TeleBotHost API key", { status: 400 });
     }
-    // agents checks Host automatically on workers.dev. Use the routed URL
-    // even when a proxy forwards a different Host header.
-    if (url.hostname.endsWith(".workers.dev") && request.headers.get("host") !== url.host) {
-      request = new Request(request);
-      request.headers.set("Host", url.host);
-    }
-    const handler = createMcpHandler(
-      () => createServer(apiKey || undefined, env.TELEBOTHOST_API_BASE || DEFAULT_BASE_URL),
-      { route: "/mcp", allowedOriginHostnames: "*" },
-    );
-    if (request.method !== "POST") return handler.fetch(request);
-    // The SDK's 4 MiB default would reject valid base64 ZIP imports.
-    const body = await readRequestBody(request, 12 * 1024 * 1024);
-    if (body.tooLarge) return new Response("Request body is too large", { status: 413 });
-    let parsedBody: unknown;
-    try {
-      parsedBody = JSON.parse(body.text);
-    } catch {
-      return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: invalid JSON" } });
-    }
-    return handler.fetch(request, { parsedBody });
+    return serveMcp(request, env, apiKey || undefined);
   },
 };
+
+async function serveMcp(request: Request, env: Env, apiKey?: string, scopes?: string[]) {
+  const url = new URL(request.url);
+  // agents checks Host automatically on workers.dev. Use the routed URL
+  // even when a proxy forwards a different Host header.
+  if (url.hostname.endsWith(".workers.dev") && request.headers.get("host") !== url.host) {
+    request = new Request(request);
+    request.headers.set("Host", url.host);
+  }
+  const handler = createMcpHandler(
+    () => createServer(apiKey, env.TELEBOTHOST_API_BASE || DEFAULT_BASE_URL, scopes, env.OAUTH_ORIGIN),
+    { route: "/mcp", allowedOriginHostnames: "*" },
+  );
+  if (request.method !== "POST") return handler.fetch(request);
+  // The SDK's 4 MiB default would reject valid base64 ZIP imports.
+  const body = await readRequestBody(request, 12 * 1024 * 1024);
+  if (body.tooLarge) return new Response("Request body is too large", { status: 413 });
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(body.text);
+  } catch {
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: invalid JSON" } });
+  }
+  return handler.fetch(request, { parsedBody });
+}

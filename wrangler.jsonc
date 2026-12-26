@@ -4,8 +4,11 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    "global_fetch_strictly_public"
   ],
+  "vars": { "OAUTH_ORIGIN": "https://mcp.telebothost.com" },
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "workers_dev": true,
   "preview_urls": false,
   "minify": true
