@@ -117,6 +117,21 @@ async function authorized(request: Request, expected?: string): Promise<boolean>
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // Public, exact-text challenge used by OpenAI to verify this MCP domain.
+    if (url.hostname === "mcp.telebothost.com" && url.pathname === "/.well-known/openai-apps-challenge") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      }
+      return new Response(request.method === "HEAD" ? null : "4SyBxqCaurn8iYmiX9km2Gq1RG8hbTTeJtNe-st2_Eg", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
     if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
       return home(url, request.method === "HEAD", url.origin === env.OAUTH_ORIGIN && !!env.OAUTH_KV);
     }
